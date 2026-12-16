@@ -1,21 +1,31 @@
 // ============================================================
 // UIManager.cs —— UI 面板切换、分数/最高分文本、下一个水果预览与文字动效
 // 接线：挂在 Managers/GameManager 对象上，由 WatermelonSceneSetup 在编辑器里回填所有引用。
-// 面板：StartPanel（开始）/ GamePanel（对局 HUD）/ GameOverPanel（结算），互相切换走同一个 TransitionTo。
-// 注意：所有动画都用 DOTween，并 SetUpdate(true)（Time.timeScale 为 0 时仍能播放）。
-// 现状：startHighScoreText 在场景中为 null → 首页“最高分: 0”文本不会被刷新。
+// 面板：HomePanel（开始）/ GameHudPanel（对局 HUD）/ GameOverPanel（结算）为 Prefab 实例，切换走同一个 TransitionTo。
+// 功能面板：SettingsPanel（设置，开关持久化/重置存档）与 TutorialPanel（仅首次进入对局显示）。
+// 所有动画用 DOTween 并 SetUpdate(true)（Time.timeScale 为 0 时仍可播放）。
+// 存档：Bind(SaveService) 注入；设置/重置后通过 OnProfileChanged 同步首页最高分与教程状态。
 // ============================================================
 using UnityEngine;
 using UnityEngine.UI;
 using DG.Tweening;
+using Watermelon.Data;
 
 public class UIManager : MonoBehaviour
 {
-    // 三个面板引用（场景初始化时赋值）
+    // 三个主面板引用（场景中的 Prefab 实例，由 Setup Scene 赋值）
     [Header("面板")]
     public GameObject startPanel;
     public GameObject gamePanel;
     public GameObject gameOverPanel;
+
+    // 功能面板与入口按钮（场景显式赋值：SafeAreaRoot 下的 SettingsPanel/TutorialPanel 实例及按钮）
+    [Header("功能面板")]
+    public SettingsPanel settingsPanel;
+    public GameObject tutorialPanel;
+    public Button homeSettingsButton;
+    public Button gameOverSettingsButton;
+    public Button tutorialDismissButton;
 
     // 各面板上的文本引用（startHighScoreText 当前场景中为 null）
     [Header("文本")]
@@ -43,13 +53,82 @@ public class UIManager : MonoBehaviour
     private CanvasGroup gameCanvasGroup;
     private CanvasGroup gameOverCanvasGroup;
     private Sequence currentTransition;
+    // 注入的存档服务（Bind 时来自 GameManager）
+    private SaveService saveService;
 
-    // Awake：为三个面板补齐 CanvasGroup
+    // Awake：为三个面板补齐 CanvasGroup，并绑定设置/教程按钮、确保教程初始隐藏
     private void Awake()
     {
         EnsureCanvasGroup(ref startCanvasGroup, startPanel);
         EnsureCanvasGroup(ref gameCanvasGroup, gamePanel);
         EnsureCanvasGroup(ref gameOverCanvasGroup, gameOverPanel);
+
+        if (tutorialPanel != null)
+        {
+            tutorialPanel.SetActive(false);
+        }
+
+        if (homeSettingsButton != null) homeSettingsButton.onClick.AddListener(OpenSettings);
+        if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.AddListener(OpenSettings);
+        if (tutorialDismissButton != null) tutorialDismissButton.onClick.AddListener(DismissTutorial);
+    }
+
+    /// <summary>注入存档服务（由 GameManager.Start 调用）：同步首页最高分并订阅存档变化。</summary>
+    public void Bind(SaveService save)
+    {
+        if (saveService != null)
+        {
+            saveService.OnProfileChanged -= HandleProfileChanged;
+        }
+
+        saveService = save;
+        if (saveService != null)
+        {
+            saveService.OnProfileChanged += HandleProfileChanged;
+            UpdateStartHighScore(saveService.Profile.highScore);
+        }
+    }
+
+    // 存档变化（设置开关/重置/最高分刷新）：同步首页最高分文本
+    private void HandleProfileChanged(PlayerProfile profile)
+    {
+        UpdateStartHighScore(profile.highScore);
+    }
+
+    // 首页 / 结算面板的“设置”按钮：打开设置面板（面板内部自行刷新开关状态）
+    private void OpenSettings()
+    {
+        if (settingsPanel == null || saveService == null)
+        {
+            return;
+        }
+        settingsPanel.Open(saveService);
+    }
+
+    /// <summary>首次进入对局时显示教程提示；已看过 tutorialSeen 或未接线时不显示。</summary>
+    public void ShowTutorialIfNeeded()
+    {
+        if (tutorialPanel == null || saveService == null)
+        {
+            return;
+        }
+
+        if (saveService.Profile.tutorialSeen)
+        {
+            return;
+        }
+
+        tutorialPanel.SetActive(true);
+    }
+
+    /// <summary>点击“知道了，开始游戏”：关闭教程并写入 tutorialSeen，以后不再显示。</summary>
+    public void DismissTutorial()
+    {
+        if (tutorialPanel != null)
+        {
+            tutorialPanel.SetActive(false);
+        }
+        saveService?.MarkTutorialSeen();
     }
 
     // 取面板上的 CanvasGroup；没有则动态添加
@@ -233,7 +312,7 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    /// <summary>刷新首页最高分文本（当前场景 startHighScoreText 未赋值，实际不生效）。</summary>
+    /// <summary>刷新首页最高分文本（startHighScoreText 已由 Setup Scene 指向 HomePanel 内文本）。</summary>
     public void UpdateStartHighScore(int highScore)
     {
         if (startHighScoreText != null)
@@ -270,10 +349,19 @@ public class UIManager : MonoBehaviour
             });
     }
 
-    // 销毁时终止面板切换序列
+    // 销毁时终止面板切换序列、解绑按钮监听并取消存档订阅
     private void OnDestroy()
     {
         currentTransition?.Kill();
+
+        if (homeSettingsButton != null) homeSettingsButton.onClick.RemoveListener(OpenSettings);
+        if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.RemoveListener(OpenSettings);
+        if (tutorialDismissButton != null) tutorialDismissButton.onClick.RemoveListener(DismissTutorial);
+
+        if (saveService != null)
+        {
+            saveService.OnProfileChanged -= HandleProfileChanged;
+        }
     }
 
     // ==================== 文字动效 ====================

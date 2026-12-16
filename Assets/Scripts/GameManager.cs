@@ -135,6 +135,8 @@ public class GameManager : MonoBehaviour
         // 最高分来自 SaveService（Awake 已加载并完成旧键迁移）；并把三个开关应用到音频/震动
         HighScore = Save.Profile.highScore;
         ApplyProfileSettings(Save.Profile);
+        // 注入存档服务给 UIManager（设置面板/教程/首页最高分同步都通过它）
+        uiManager?.Bind(Save);
         PrepareNextFruit();
         ShowStartState();
 
@@ -284,8 +286,10 @@ public class GameManager : MonoBehaviour
         // 刷新分数 UI 并切到 GamePanel
         UpdateUI();
         uiManager?.ShowGamePanel();
+        // 首次进入对局：显示教程提示（tutorialSeen=false 时；遮罩会挡住拖拽，点“知道了”后记录并关闭）
+        uiManager?.ShowTutorialIfNeeded();
 
-        // 立即生成第一个可拖拽水果
+        // 立即生成第一个可拖拽水果（教程显示期间水果停在 Standby，不会受重力影响）
         SpawnNextFruit();
     }
 
