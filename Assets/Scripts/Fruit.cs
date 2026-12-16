@@ -1,7 +1,21 @@
+// ============================================================
+// Fruit.cs —— 单个水果：状态机、拖拽、下落、落地检测、碰撞合并。
+// 状态机 FruitState：
+//   Ready   ：刚初始化/刚生成，Update 中立刻转 Standby（只停留一帧）
+//   Standby ：等待/正在拖拽；只有 isCurrent（玩家当前水果）才响应鼠标
+//   Falling ：松手下落，或合并产生的高一级水果开始下落；FixedUpdate 做落地检测
+//   Landed  ：判定落地，已通知 GameManager.OnFruitLanded(this)
+// 关键约定：
+//   - Prefab 需带 Rigidbody2D + CircleCollider2D，Tag 为 "Fruit"；地板 Tag 为 "Floor"；
+//   - 同级（fruitType 相同）水果碰撞才合并，由碰撞某一方调用 GameManager.CombineNewFruit，随后双方都销毁自身；
+//   - 不同级水果碰撞不会合并，但若碰撞方是“当前水果”，会通知 GameManager 立即生成下一个；
+//   - 拖拽输入使用旧版 Input 接口（Input.GetMouseButton 系列）。
+// ============================================================
 using System.Collections;
 using UnityEngine;
 using DG.Tweening;
 
+/// <summary>水果等级：Fruit1=0（最小）… Fruit6=5（最大，不再合并）。</summary>
 public enum FruitType
 {
     Fruit1 = 0,
@@ -12,6 +26,7 @@ public enum FruitType
     Fruit6 = 5,
 }
 
+/// <summary>水果状态机的四个状态。</summary>
 public enum FruitState
 {
     Ready,
@@ -20,27 +35,40 @@ public enum FruitState
     Landed,
 }
 
+/// <summary>单个水果的行为组件：状态机、鼠标拖拽、物理下落、落地判定与合并触发。</summary>
 public class Fruit : MonoBehaviour
 {
+    // 水果等级：决定合并目标（同 type 合成 type+1）与合并得分
     [SerializeField] private FruitType fruitType;
+    // 当前状态（public 供 DeathLine / GameManager 读取）
     public FruitState fruitState;
 
+    // isCurrent：是否为玩家当前拖拽的水果（只有它能被拖动、受边界限制并报告碰撞）
     private bool isCurrent;
+    // isReleased：是否已松手（防止重复 Release）
     private bool isReleased;
+    // hasCombined：本次碰撞合并是否已发起（防止碰撞双方同时重复触发）
     private bool hasCombined;
+    // hasNotifiedLand：是否已上报落地（保证只上报一次）
     private bool hasNotifiedLand;
+    // isCheckingLand：是否正在等待落地复核协程
     private bool isCheckingLand;
+    // fallStartTime：开始下落的时刻，用于 5 秒安全超时
     private float fallStartTime;
+    // 组件与初始缩放缓存
     private Rigidbody2D rb;
     private CircleCollider2D circleCollider;
     private Vector3 originalScale;
+    // 参数常量：下落初速度加成 1.5；判定静止的速度阈值 0.08；落地复核间隔 0.3s；最长下落时间 5s
     private const float FallBoost = 1.5f;
     private const float MinLandVelocity = 0.08f;
     private const float LandCheckInterval = 0.3f;
     private const float MaxFallTime = 5f; // 落地检测安全超时，防止水果长时间无法触发落地
 
+    // 对外只读：水果等级
     public FruitType FruitType => fruitType;
 
+    // Awake：缓存组件，设置渲染排序，记录初始缩放，重置为初始物理状态（无重力、关闭碰撞体）
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -48,6 +76,7 @@ public class Fruit : MonoBehaviour
 
         // 设置排序顺序，确保水果渲染在地板(SortingOrder=1)之上
         SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        // 排序层级 2，确保水果显示在地板（sortingOrder=1）之上
         if (sr != null)
         {
             sr.sortingOrder = 2;
@@ -61,6 +90,7 @@ public class Fruit : MonoBehaviour
 
         if (rb != null)
         {
+        // 初始不受重力、关闭碰撞体；玩家按下鼠标后才开启碰撞体（见 HandleStandby）
             rb.gravityScale = 0f;
         }
 
@@ -70,17 +100,20 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    // Start 为空：状态初始化全部放在 Awake，避免覆盖 SetupAsMerged 设置的 Falling
     private void Start()
     {
         // 状态初始化已移至 Awake()，此处不再重置状态
         // 以避免覆盖 SetupAsMerged() 设置的 Falling 状态
     }
 
+    // 每帧驱动状态机
     private void Update()
     {
         UpdateState();
     }
 
+    // 下落状态下的落地检测：速度与角速度足够小则进入 0.3 秒复核；超时则强制落地
     private void FixedUpdate()
     {
         if (fruitState == FruitState.Falling && !hasNotifiedLand && !isCheckingLand && rb != null)
@@ -92,6 +125,7 @@ public class Fruit : MonoBehaviour
                 return;
             }
 
+            // 线速度接近静止且角速度 < 5 → 进入落地复核
             if (rb.velocity.sqrMagnitude < MinLandVelocity * MinLandVelocity && rb.angularVelocity < 5f)
             {
                 isCheckingLand = true;
@@ -100,15 +134,18 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    /// <summary>落地复核协程：等待 0.3 秒后若仍接近静止，则判定落地并通知 GameManager.OnFruitLanded。</summary>
     private IEnumerator LandCheckCoroutine()
     {
         yield return new WaitForSeconds(LandCheckInterval);
 
+        // 等待期间对象可能已被销毁（合并/清场）
         if (this == null || rb == null)
         {
             yield break;
         }
 
+        // 复核：仍处于 Falling 且速度足够小才确认落地
         if (fruitState == FruitState.Falling && rb.velocity.sqrMagnitude < MinLandVelocity * MinLandVelocity)
         {
             fruitState = FruitState.Landed;
@@ -133,6 +170,7 @@ public class Fruit : MonoBehaviour
         GameManager.Instance?.OnFruitLanded(this);
     }
 
+    // 状态机推进：Ready 只停留一帧，立即转入 Standby
     private void UpdateState()
     {
         switch (fruitState)
@@ -141,6 +179,7 @@ public class Fruit : MonoBehaviour
                 fruitState = FruitState.Standby;
                 break;
 
+    // 只有玩家当前水果（isCurrent）才处理鼠标拖拽/释放
             case FruitState.Standby:
                 HandleStandby();
                 break;
@@ -153,6 +192,7 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    /// <summary>设为“玩家当前水果”：允许拖拽，关闭重力与碰撞体，重置所有标记。</summary>
     public void SetupAsCurrent()
     {
         isCurrent = true;
@@ -173,6 +213,7 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    /// <summary>待机（拖拽）处理：按下开启碰撞体；按住时 X 轴跟随鼠标并限位；松开触发 Release。</summary>
     private void HandleStandby()
     {
         if (!isCurrent)
@@ -180,6 +221,7 @@ public class Fruit : MonoBehaviour
             return;
         }
 
+        // 鼠标按下：打开碰撞体（之后落地/碰撞检测需要）
         if (Input.GetMouseButtonDown(0))
         {
             if (circleCollider != null)
@@ -188,6 +230,7 @@ public class Fruit : MonoBehaviour
             }
         }
 
+        // 按住：X 方向跟随鼠标，并夹在 [LeftBound, RightBound] 内
         if (Input.GetMouseButton(0))
         {
             Vector3 worldPos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
@@ -195,12 +238,14 @@ public class Fruit : MonoBehaviour
             transform.position = new Vector3(clampedX, transform.position.y, transform.position.z);
         }
 
+        // 松开：释放下落（isReleased 防止重复触发）
         if (Input.GetMouseButtonUp(0) && !isReleased)
         {
             Release();
         }
     }
 
+    /// <summary>松手释放：进入 Falling，开启重力与碰撞体，给一个向下初速度并上报下落。</summary>
     private void Release()
     {
         isReleased = true;
@@ -219,17 +264,22 @@ public class Fruit : MonoBehaviour
             rb.velocity = new Vector2(0, -FallBoost);
         }
 
+        // 通知 GameManager（当前为空实现，仅保留回调点）
         GameManager.Instance?.OnCurrentFruitReleased();
+        // 播放下落音效（无 clip 时静默）
         AudioManager.Instance?.PlayDropSound();
     }
 
+    /// <summary>碰撞处理：不同级水果碰撞只触发下一次生成；同级水果碰撞触发合并；碰地板触发下一次生成。</summary>
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        // 无 GameManager 或已结束时不处理
         if (GameManager.Instance == null || GameManager.Instance.IsGameOver)
         {
             return;
         }
 
+        // 情况 A：撞到另一个水果（Tag "Fruit"）
         if (collision.transform.CompareTag("Fruit"))
         {
             if (!collision.transform.TryGetComponent(out Fruit otherFruit))
@@ -257,14 +307,18 @@ public class Fruit : MonoBehaviour
                 hasCombined = true;
                 otherFruit.hasCombined = true;
 
+                // 由本水果发起合并：传入双方位置与实例引用（GameManager 据此判断 currentFruit 是否参与）
                 GameManager.Instance.CombineNewFruit(fruitType, transform.position, collision.transform.position, this, otherFruit);
             }
 
+            // 无论合并由谁发起，双方都在这里销毁自身，防止同一对水果重复处理产生幽灵水果
             // ★ 关键修复：无论谁"赢得"合并，双方都被销毁，防止幽灵水果
             Destroy(gameObject);
         }
+        // 情况 B：撞到地板（Tag "Floor"）
         else if (collision.transform.CompareTag("Floor"))
         {
+            // 下落中碰到地板：播放落地音效
             if (fruitState == FruitState.Falling)
             {
                 AudioManager.Instance?.PlayDropSound();
@@ -275,6 +329,7 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    /// <summary>生成入场动画：从 0 弹性放大到原始尺寸，同时从 15° 旋转回正。</summary>
     public void PlaySpawnAnimation()
     {
         // 当前水果生成：从 0 弹入 + 轻微旋转回正
@@ -287,6 +342,7 @@ public class Fruit : MonoBehaviour
             .SetEase(Ease.OutCubic);
     }
 
+    /// <summary>初始化为“合并产物”：以下落状态运行物理与落地检测，并播放升级弹入动画。</summary>
     public void SetupAsMerged()
     {
         // 合并产生的水果需要设置为下落状态，以便触发落地检测
@@ -297,6 +353,7 @@ public class Fruit : MonoBehaviour
         hasCombined = false;
         fallStartTime = Time.time;
 
+        // 恢复重力、打开碰撞体
         if (rb != null)
         {
             rb.gravityScale = 1f;
@@ -318,6 +375,7 @@ public class Fruit : MonoBehaviour
             .SetEase(Ease.OutCubic);
     }
 
+    /// <summary>返回世界空间下的碰撞半径（当前未被其他脚本调用）。</summary>
     public float GetRadius()
     {
         return circleCollider != null ? circleCollider.radius * transform.localScale.x : 0.5f;

@@ -1,14 +1,23 @@
+// ============================================================
+// UIManager.cs —— UI 面板切换、分数/最高分文本、下一个水果预览与文字动效
+// 接线：挂在 Managers/GameManager 对象上，由 WatermelonSceneSetup 在编辑器里回填所有引用。
+// 面板：StartPanel（开始）/ GamePanel（对局 HUD）/ GameOverPanel（结算），互相切换走同一个 TransitionTo。
+// 注意：所有动画都用 DOTween，并 SetUpdate(true)（Time.timeScale 为 0 时仍能播放）。
+// 现状：startHighScoreText 在场景中为 null → 首页“最高分: 0”文本不会被刷新。
+// ============================================================
 using UnityEngine;
 using UnityEngine.UI;
 using DG.Tweening;
 
 public class UIManager : MonoBehaviour
 {
+    // 三个面板引用（场景初始化时赋值）
     [Header("面板")]
     public GameObject startPanel;
     public GameObject gamePanel;
     public GameObject gameOverPanel;
 
+    // 各面板上的文本引用（startHighScoreText 当前场景中为 null）
     [Header("文本")]
     public Text scoreText;
     public Text highScoreText;
@@ -17,9 +26,11 @@ public class UIManager : MonoBehaviour
     public Text finalScoreText;
     public Text newRecordText;
 
+    // 下一个水果预览图（GamePanel 右上角）
     [Header("下一个水果预览")]
     public Image nextFruitImage;
 
+    // 面板切换与文字动效参数（时长单位：秒）
     [Header("动画参数")]
     [SerializeField] private float panelFadeDuration = 0.3f;
     [SerializeField] private float panelScaleDuration = 0.35f;
@@ -27,11 +38,13 @@ public class UIManager : MonoBehaviour
     [SerializeField] private float scorePunchScale = 0.25f;
     [SerializeField] private float nextFruitSwapDuration = 0.25f;
 
+    // 三个面板的 CanvasGroup（Awake 时确保存在，用于淡入淡出）；currentTransition 为子元素交错动画序列
     private CanvasGroup startCanvasGroup;
     private CanvasGroup gameCanvasGroup;
     private CanvasGroup gameOverCanvasGroup;
     private Sequence currentTransition;
 
+    // Awake：为三个面板补齐 CanvasGroup
     private void Awake()
     {
         EnsureCanvasGroup(ref startCanvasGroup, startPanel);
@@ -39,6 +52,7 @@ public class UIManager : MonoBehaviour
         EnsureCanvasGroup(ref gameOverCanvasGroup, gameOverPanel);
     }
 
+    // 取面板上的 CanvasGroup；没有则动态添加
     private void EnsureCanvasGroup(ref CanvasGroup cg, GameObject panel)
     {
         if (panel == null) return;
@@ -51,29 +65,36 @@ public class UIManager : MonoBehaviour
 
     // ==================== 面板切换 ====================
 
+    /// <summary>显示开始面板并刷新首页最高分，同时播放标题呼吸动画。</summary>
     public void ShowStartPanel(int highScore)
     {
+        // 刷新首页最高分文本（startHighScoreText 为空时什么也不做）
         UpdateStartHighScore(highScore);
         TransitionTo(startPanel, startCanvasGroup, true);
         PlayTitleBreathe();
     }
 
+    /// <summary>进入对局：显示 GamePanel（无子元素交错动画）。</summary>
     public void ShowGamePanel()
     {
         TransitionTo(gamePanel, gameCanvasGroup, false);
     }
 
+    /// <summary>显示结算面板：填充最终分数、按条件显示“新纪录!”并弹入。</summary>
     public void ShowGameOverPanel(int finalScore, int highScore)
     {
+        // 填充最终分数文本
         if (finalScoreText != null)
             finalScoreText.text = "最终分数: " + finalScore;
 
+        // 新纪录判定：finalScore >= highScore 且分数 > 0（注意：此处 highScore 可能是刚被本局刷新后的值）
         if (newRecordText != null)
         {
             bool isNewRecord = finalScore >= highScore && finalScore > 0;
             newRecordText.gameObject.SetActive(isNewRecord);
         }
 
+        // 切到结算面板；若显示“新纪录!”，面板出现后让它从 0 弹到 1
         TransitionTo(gameOverPanel, gameOverCanvasGroup, true, () =>
         {
             if (newRecordText != null && newRecordText.gameObject.activeSelf)
@@ -92,10 +113,12 @@ public class UIManager : MonoBehaviour
     private void TransitionTo(GameObject targetPanel, CanvasGroup targetCg, bool animateChildren, System.Action onComplete = null)
     {
         // 清除之前的过渡动画
+        // 终止上一次的子元素交错序列
         currentTransition?.Kill();
 
         if (targetPanel == null) return;
 
+        // 激活目标面板并做 alpha 0→1
         targetPanel.SetActive(true);
         if (targetCg != null)
         {
@@ -110,23 +133,27 @@ public class UIManager : MonoBehaviour
             .SetEase(Ease.OutBack)
             .SetUpdate(true);
 
+        // 隐藏另外两个面板
         // 隐藏其他面板
         HidePanel(startPanel, startCanvasGroup, targetPanel);
         HidePanel(gamePanel, gameCanvasGroup, targetPanel);
         HidePanel(gameOverPanel, gameOverCanvasGroup, targetPanel);
 
         // 子元素依次入场
+        // 可选：对面板直接子物体做交错入场
         if (animateChildren)
         {
             AnimateChildrenSequence(targetPanel, targetTransform);
         }
     }
 
+    // 隐藏非目标面板：先 DOKill，再淡出并在完成后 SetActive(false)
     private void HidePanel(GameObject panel, CanvasGroup cg, GameObject except)
     {
         if (panel == null || panel == except) return;
         if (cg != null)
         {
+        // 防止同一面板残留旧 Tween 干扰
             cg.DOKill();
             cg.DOFade(0f, panelFadeDuration * 0.5f)
                 .SetUpdate(true)
@@ -147,9 +174,11 @@ public class UIManager : MonoBehaviour
         if (childCount == 0) return;
 
         currentTransition = DOTween.Sequence();
+        // 新建交错动画序列并保存到 currentTransition
 
         for (int i = 0; i < childCount; i++)
         {
+        // 每个子物体：先记录目标位置，再把位置下移 30、alpha 置 0
             Transform child = panelTransform.GetChild(i);
             CanvasGroup childCg = child.GetComponent<CanvasGroup>();
             if (childCg == null) childCg = child.gameObject.AddComponent<CanvasGroup>();
@@ -158,6 +187,7 @@ public class UIManager : MonoBehaviour
             child.localPosition = targetPos + new Vector3(0, -30, 0);
             childCg.alpha = 0f;
 
+        // 延迟 = 序号 × childStaggerDelay
             float delay = i * childStaggerDelay;
 
             currentTransition.Insert(delay,
@@ -166,15 +196,19 @@ public class UIManager : MonoBehaviour
                 childCg.DOFade(1f, 0.3f));
         }
 
+        // 序列自然结束（未被 Kill）时清空引用
         currentTransition.OnComplete(() => currentTransition = null);
     }
 
     // ==================== 分数更新 ====================
 
+    /// <summary>刷新当前分数与最高分文本，并播放加分/打破纪录动效。</summary>
     public void UpdateScore(int score, int highScore)
     {
+        // 本帧是否“打破最高分”：分数 > 0 且 >= 传入的最高分
         bool isNewHighScore = score > 0 && score >= highScore;
 
+        // 分数文本：更新内容 → 缩放脉冲 → 白色变金色再变回白色
         if (scoreText != null)
         {
             scoreText.text = score.ToString();
@@ -199,6 +233,7 @@ public class UIManager : MonoBehaviour
         }
     }
 
+    /// <summary>刷新首页最高分文本（当前场景 startHighScoreText 未赋值，实际不生效）。</summary>
     public void UpdateStartHighScore(int highScore)
     {
         if (startHighScoreText != null)
@@ -209,10 +244,12 @@ public class UIManager : MonoBehaviour
 
     // ==================== 下一个水果预览 ====================
 
+    /// <summary>更新“下一个水果”预览图：从水果 Prefab 取 SpriteRenderer.sprite，缩小→换图→弹回。</summary>
     public void UpdateNextFruitPreview(Fruit fruitPrefab)
     {
         if (nextFruitImage == null || fruitPrefab == null) return;
 
+        // 从 Prefab 子物体上找 SpriteRenderer 取 sprite（Prefab 上没有则跳过）
         SpriteRenderer sr = fruitPrefab.GetComponentInChildren<SpriteRenderer>();
         if (sr == null) return;
 
@@ -222,6 +259,7 @@ public class UIManager : MonoBehaviour
             .SetEase(Ease.InBack)
             .OnComplete(() =>
             {
+                // 换图、保持比例、按原图尺寸设置后整体缩到 0.6，再弹回原始大小
                 nextFruitImage.sprite = sr.sprite;
                 nextFruitImage.preserveAspect = true;
                 nextFruitImage.SetNativeSize();
@@ -232,6 +270,7 @@ public class UIManager : MonoBehaviour
             });
     }
 
+    // 销毁时终止面板切换序列
     private void OnDestroy()
     {
         currentTransition?.Kill();
