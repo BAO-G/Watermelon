@@ -2,7 +2,7 @@
 // UIButtonAnimator.cs —— UI 按钮交互反馈动画
 // 用法：挂在带 Button 的物体上（[RequireComponent(typeof(Button))]），由编辑器建按钮时自动添加。
 // 效果：悬停放大 + 半透明；按下缩小 + 更透明；抬起回到悬停态；移出恢复原样。均基于 DOTween。
-// 备注：isPressed 字段仅赋值、未参与逻辑；事件回调会检查 button.interactable。
+// 备注：事件回调会检查 button.interactable，不可交互时不播放动画。
 // ============================================================
 using UnityEngine;
 using UnityEngine.UI;
@@ -33,7 +33,6 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
     private Button button;
     private CanvasGroup canvasGroup;
     private Vector3 originalScale;
-    private bool isPressed;
 
     private void Awake()
     {
@@ -74,7 +73,6 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
     public void OnPointerDown(PointerEventData eventData)
     {
         if (!button.interactable) return;
-        isPressed = true;
 
         transform.DOKill();
         transform.DOScale(originalScale * pressScale, scaleDuration * 0.6f)
@@ -86,7 +84,6 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
     public void OnPointerUp(PointerEventData eventData)
     {
         if (!button.interactable) return;
-        isPressed = false;
 
         transform.DOKill();
         transform.DOScale(originalScale * hoverScale, scaleDuration)
