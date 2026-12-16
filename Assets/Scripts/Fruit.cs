@@ -7,9 +7,10 @@
 //   Landed  ：判定落地，已通知 GameManager.OnFruitLanded(this)
 // 关键约定：
 //   - Prefab 需带 Rigidbody2D + CircleCollider2D，Tag 为 "Fruit"；地板 Tag 为 "Floor"；
-//   - 同级（fruitType 相同）水果碰撞才合并，由碰撞某一方调用 GameManager.CombineNewFruit，随后双方都销毁自身；
+//   - 同级（fruitType 相同）水果碰撞才合并：碰撞某一方调用 GameManager.CombineNewFruit，由 GameManager 把双方归还对象池；
 //   - 不同级水果碰撞不会合并，但若碰撞方是“当前水果”，会通知 GameManager 立即生成下一个；
-//   - 拖拽输入使用旧版 Input 接口（Input.GetMouseButton 系列）。
+//   - 拖拽输入使用旧版 Input 接口（Input.GetMouseButton 系列）；
+//   - 对象池复用：归还前调用 ResetForPool() 复位；不再 Destroy 自身。
 // ============================================================
 using System.Collections;
 using UnityEngine;
@@ -192,12 +193,42 @@ public class Fruit : MonoBehaviour
         }
     }
 
+    /// <summary>归还对象池前复位：停协程、清 Tween、恢复缩放/旋转与物理/状态标记（不 Destroy）。</summary>
+    public void ResetForPool()
+    {
+        StopAllCoroutines();
+        transform.DOKill();
+        transform.localScale = originalScale;
+        transform.rotation = Quaternion.identity;
+
+        isCurrent = false;
+        isReleased = false;
+        hasCombined = false;
+        hasNotifiedLand = false;
+        isCheckingLand = false;
+        fruitState = FruitState.Ready;
+
+        if (rb != null)
+        {
+            rb.velocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+            rb.gravityScale = 0f;
+        }
+
+        if (circleCollider != null)
+        {
+            circleCollider.enabled = false;
+        }
+    }
+
     /// <summary>设为“玩家当前水果”：允许拖拽，关闭重力与碰撞体，重置所有标记。</summary>
     public void SetupAsCurrent()
     {
         isCurrent = true;
         isReleased = false;
+        hasCombined = false;
         hasNotifiedLand = false;
+        isCheckingLand = false;
         fruitState = FruitState.Ready;
 
         if (rb != null)
@@ -267,7 +298,7 @@ public class Fruit : MonoBehaviour
         // 通知 GameManager（当前为空实现，仅保留回调点）
         GameManager.Instance?.OnCurrentFruitReleased();
         // 播放下落音效（无 clip 时静默）
-        AudioManager.Instance?.PlayDropSound();
+        GameManager.Instance?.Audio?.PlayDropSound();
     }
 
     /// <summary>碰撞处理：不同级水果碰撞只触发下一次生成；同级水果碰撞触发合并；碰地板触发下一次生成。</summary>
@@ -301,19 +332,17 @@ public class Fruit : MonoBehaviour
             if (fruitState == FruitState.Standby || otherFruit.fruitState == FruitState.Standby)
                 return;
 
-            // 只有双方都未合并过，才执行合并逻辑
-            if (!hasCombined && !otherFruit.hasCombined)
+            // 只有双方都未合并过，才执行一次合并；合并后由 GameManager 统一把双方归还对象池
+            if (hasCombined || otherFruit.hasCombined)
             {
-                hasCombined = true;
-                otherFruit.hasCombined = true;
-
-                // 由本水果发起合并：传入双方位置与实例引用（GameManager 据此判断 currentFruit 是否参与）
-                GameManager.Instance.CombineNewFruit(fruitType, transform.position, collision.transform.position, this, otherFruit);
+                return;
             }
 
-            // 无论合并由谁发起，双方都在这里销毁自身，防止同一对水果重复处理产生幽灵水果
-            // ★ 关键修复：无论谁"赢得"合并，双方都被销毁，防止幽灵水果
-            Destroy(gameObject);
+            hasCombined = true;
+            otherFruit.hasCombined = true;
+
+            // 由本水果发起合并：传入双方位置与实例引用（GameManager 据此判断 currentFruit 是否参与并回收双方）
+            GameManager.Instance.CombineNewFruit(fruitType, transform.position, collision.transform.position, this, otherFruit);
         }
         // 情况 B：撞到地板（Tag "Floor"）
         else if (collision.transform.CompareTag("Floor"))
@@ -321,7 +350,7 @@ public class Fruit : MonoBehaviour
             // 下落中碰到地板：播放落地音效
             if (fruitState == FruitState.Falling)
             {
-                AudioManager.Instance?.PlayDropSound();
+                GameManager.Instance?.Audio?.PlayDropSound();
             }
             // 当前水果碰撞地板 → 立即生成下一个水果
             if (IsCurrentFruit())

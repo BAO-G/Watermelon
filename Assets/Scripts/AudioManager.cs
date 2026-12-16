@@ -1,7 +1,7 @@
 // ============================================================
-// AudioManager.cs —— 音效播放服务（单例）
+// AudioManager.cs —— 音效播放服务
 // 职责：统一播放「下落 / 合并 / 游戏结束」三类一次性音效。
-// 接线：挂在场景 Managers 对象上，缺失时由 GameManager.EnsureManagers() 兜底补建。
+// 接线：挂在场景 Managers 对象上，由 GameManager 显式引用持有（不再提供静态单例，缺失会报错）。
 // 现状：dropClip / mergeClip / gameOverClip 在场景中均为空（{fileID: 0}），
 //       Play() 遇到空 clip 直接 return，因此目前所有音效静默、不会报错。
 // 开关：soundEnabled / musicEnabled 由 GameManager 按 SaveService.Profile 调用
@@ -18,12 +18,9 @@ public enum SoundType
     GameOver,
 }
 
-/// <summary>音效管理器：单例，通过 AudioSource.PlayOneShot 播放一次性音效。</summary>
+/// <summary>音效管理器：通过 AudioSource.PlayOneShot 播放一次性音效，由 GameManager 显式持有。</summary>
 public class AudioManager : MonoBehaviour
 {
-    // 全局单例，供 GameManager / Fruit 等直接调用
-    public static AudioManager Instance { get; private set; }
-
     // 三个音效剪辑：在 Inspector 中赋值；未赋值时对应播放调用静默跳过
     [Header("音效剪辑（可选，未赋值则静默）")]
     [SerializeField] private AudioClip dropClip;
@@ -43,10 +40,9 @@ public class AudioManager : MonoBehaviour
     public bool SoundEnabled => soundEnabled;
     public bool MusicEnabled => musicEnabled;
 
-    // Awake：建立单例，缓存 AudioSource；没有则动态补一个（不自动播放）
+    // Awake：缓存 AudioSource；没有则动态补一个（不自动播放）
     private void Awake()
     {
-        Instance = this;
         audioSource = GetComponent<AudioSource>();
 
         if (audioSource == null)

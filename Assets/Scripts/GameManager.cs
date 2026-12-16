@@ -11,12 +11,14 @@
 //   水果停留在死亡线超过 deathLineStayDuration 秒 → DeathLine → GameOver() → 结算面板
 //   点击重新开始 → RestartGame() → 清空全部水果回到 Ready（回开始面板，不会直接开局）
 // 存档：由 SaveService 统一管理（PlayerPrefs 键 Watermelon.Profile.v1；旧键 WatermelonHighScore 仅首次迁移时读取）。
-// 现状（P0 进行中，后续 P0-2 处理）：EnsureDeathLine()/EnsureManagers() 仍在运行期补建；
-//   生成/清除水果仍用 Instantiate/Destroy；场景里 uiManager 仍为空、走 FindObjectOfType 兜底。
+// 接线（P0-2）：管理器、死亡线与对象池根节点全部由场景显式赋值，缺失只报错不自动补建；
+// 水果生命周期：生成/合并从对象池取，合并/清场归还池（不 Destroy）；activeFruits 登记表替代全场景扫描。
 // ============================================================
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using Watermelon.Data;
+using Watermelon.Services;
 
 /// <summary>游戏主状态：Ready=首页待机，InProgress=对局中，GameOver=结算。</summary>
 public enum GameState
@@ -55,11 +57,23 @@ public class GameManager : MonoBehaviour
     [SerializeField] private float deathLineY = 2.5f;
     [SerializeField] private float deathLineStayDuration = 2f;
 
-    // UI 引用：uiManager 在场景中为 null，Start 中用 FindObjectOfType 兜底；按钮事件在 Start 中绑定
-    [Header("UI 设置（可选，未赋值则自动查找）")]
+    // UI/按钮引用：场景中显式赋值（Watermelon/Setup Scene 会回填），缺失时 Start 里报错
+    [Header("UI 设置")]
     public Button startButton;
     public Button restartButton;
     public UIManager uiManager;
+
+    // 其余管理器与死亡线引用：全部显式接线，不再在运行时动态补建
+    [Header("管理器引用（显式接线）")]
+    [SerializeField] private AudioManager audioManager;
+    [SerializeField] private EffectsManager effectsManager;
+    [SerializeField] private ScorePopupManager scorePopupManager;
+    [SerializeField] private VibrationManager vibrationManager;
+    [SerializeField] private DeathLine deathLine;
+
+    // 对象池根节点：水果池对象收纳在这里（场景对象 Pools/FruitPool）
+    [Header("对象池根节点")]
+    [SerializeField] private Transform fruitPoolRoot;
 
     // 对外只读的状态与数据
     public GameState CurrentState { get; private set; } = GameState.Ready;
@@ -82,6 +96,13 @@ public class GameManager : MonoBehaviour
     // 存档服务：负责最高分与设置项的持久化（旧 PlayerPrefs["WatermelonHighScore"] 由 SaveService 首次迁移）
     public SaveService Save { get; private set; }
 
+    // 水果对象池（索引 = FruitType）与活跃水果登记表（替代 FindObjectsOfType 清场）
+    private GameObjectPool<Fruit>[] fruitPools;
+    private readonly List<Fruit> activeFruits = new List<Fruit>();
+
+    // 供 Fruit 等外部脚本访问音频（显式引用链：Fruit → GameManager.Audio → audioManager）
+    public AudioManager Audio => audioManager;
+
     // 单例赋值；创建并加载存档（必须在读取 HighScore 之前完成）
     private void Awake()
     {
@@ -91,7 +112,7 @@ public class GameManager : MonoBehaviour
         Save.Load();
     }
 
-    // Start：校验配置 → 补建 DeathLine/管理器 → 读最高分 → 准备下一个水果并显示首页 → 绑定按钮
+    // Start：校验配置与显式接线 → 建对象池 → 读最高分 → 准备下一个水果并显示首页 → 绑定按钮
     private void Start()
     {
         if (fruits == null || fruits.Length == 0)
@@ -106,16 +127,10 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        // 兜底查找场景中的 UIManager
-        if (uiManager == null)
-        {
-            uiManager = FindObjectOfType<UIManager>();
-        }
-
-        // 场景没有 DeathLine 时按 deathLineY 自动创建
-        EnsureDeathLine();
-        // 兜底：为缺失的 AudioManager/EffectsManager/ScorePopupManager/VibrationManager 动态建对象
-        EnsureManagers();
+        // 显式接线校验：缺失引用只报错、不自动补建对象/组件
+        ValidateReferences();
+        // 按水果 Prefab 建池（每级预热 1 个），后续生成/合并全部复用，不再 Instantiate/Destroy
+        BuildFruitPools();
 
         // 最高分来自 SaveService（Awake 已加载并完成旧键迁移）；并把三个开关应用到音频/震动
         HighScore = Save.Profile.highScore;
@@ -163,16 +178,92 @@ public class GameManager : MonoBehaviour
         ApplyProfileSettings(profile);
     }
 
-    // 把存档中的音效/音乐/震动开关应用到对应管理器（管理器缺失时忽略）
+    // 把存档中的音效/音乐/震动开关应用到对应管理器（缺失引用时忽略）
     private void ApplyProfileSettings(PlayerProfile profile)
     {
-        if (AudioManager.Instance != null)
+        if (audioManager != null)
         {
-            AudioManager.Instance.SetSoundEnabled(profile.soundOn);
-            AudioManager.Instance.SetMusicEnabled(profile.musicOn);
+            audioManager.SetSoundEnabled(profile.soundOn);
+            audioManager.SetMusicEnabled(profile.musicOn);
         }
 
-        VibrationManager.Instance?.SetEnabled(profile.hapticsOn);
+        if (vibrationManager != null)
+        {
+            vibrationManager.SetEnabled(profile.hapticsOn);
+        }
+    }
+
+    // 校验必须的显式接线；缺失时打印错误但不自动创建对象（请运行 Watermelon/Setup Scene）
+    private void ValidateReferences()
+    {
+        if (uiManager == null) Debug.LogError("[GameManager] uiManager 未赋值（请运行 Watermelon/Setup Scene）");
+        if (audioManager == null) Debug.LogError("[GameManager] audioManager 未赋值（请运行 Watermelon/Setup Scene）");
+        if (effectsManager == null) Debug.LogError("[GameManager] effectsManager 未赋值（请运行 Watermelon/Setup Scene）");
+        if (scorePopupManager == null) Debug.LogError("[GameManager] scorePopupManager 未赋值（请运行 Watermelon/Setup Scene）");
+        if (vibrationManager == null) Debug.LogError("[GameManager] vibrationManager 未赋值（请运行 Watermelon/Setup Scene）");
+        if (deathLine == null) Debug.LogError("[GameManager] deathLine 未赋值（请运行 Watermelon/Setup Scene）");
+        if (fruitPoolRoot == null) Debug.LogError("[GameManager] fruitPoolRoot 未赋值（请运行 Watermelon/Setup Scene）");
+    }
+
+    // 按 fruits 数组建立每一级水果的对象池（索引与 FruitType 一一对应）
+    private void BuildFruitPools()
+    {
+        fruitPools = new GameObjectPool<Fruit>[fruits.Length];
+        for (int i = 0; i < fruits.Length; i++)
+        {
+            if (fruits[i] == null)
+            {
+                Debug.LogError($"[GameManager] fruits[{i}] 未赋值，该等级无法生成/合并");
+                continue;
+            }
+
+            fruitPools[i] = new GameObjectPool<Fruit>(fruits[i], fruitPoolRoot, 1);
+        }
+    }
+
+    // 从对象池取出指定等级的水果并登记到活跃列表
+    private Fruit AcquireFruit(int index, Vector3 position)
+    {
+        if (fruitPools == null || index < 0 || index >= fruitPools.Length || fruitPools[index] == null)
+        {
+            Debug.LogError($"[GameManager] 无法取得水果：等级索引 {index} 未配置对象池");
+            return null;
+        }
+
+        Fruit fruit = fruitPools[index].Get(position, Quaternion.identity);
+        fruit.ResetForPool();
+        if (!activeFruits.Contains(fruit))
+        {
+            activeFruits.Add(fruit);
+        }
+        return fruit;
+    }
+
+    // 归还水果到对象池：先复位状态、移出登记表，再停用并回收（不 Destroy）
+    public void ReleaseFruit(Fruit fruit)
+    {
+        if (fruit == null)
+        {
+            return;
+        }
+
+        activeFruits.Remove(fruit);
+        if (currentFruit == fruit)
+        {
+            currentFruit = null;
+        }
+
+        fruit.ResetForPool();
+
+        int index = (int)fruit.FruitType;
+        if (fruitPools != null && index >= 0 && index < fruitPools.Length && fruitPools[index] != null)
+        {
+            fruitPools[index].Release(fruit);
+        }
+        else
+        {
+            fruit.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>点击“开始游戏”：Ready → InProgress，重置本局分数并立即生成第一个水果。</summary>
@@ -201,7 +292,7 @@ public class GameManager : MonoBehaviour
     /// <summary>点击“重新开始”：清场 → 回到 Ready → 重新抽取预览 → 显示开始面板（不直接开局）。</summary>
     public void RestartGame()
     {
-        // 清空场上所有水果（当前为全场景 FindObjectsOfType，P0 计划改为登记表/对象池）
+        // 清空场上所有水果（遍历登记表归还对象池，不再全场景扫描）
         ClearAllFruits();
         // 重置状态、分数、当前水果引用与生成协程，再抽下一个水果并回到首页
         CurrentState = GameState.Ready;
@@ -212,17 +303,14 @@ public class GameManager : MonoBehaviour
         ShowStartState();
     }
 
-    /// <summary>销毁场景中全部水果（全场景扫描）。</summary>
+    /// <summary>清空全部活跃水果：逐个复位并归还对象池，随后清空登记表。</summary>
     private void ClearAllFruits()
     {
-        Fruit[] allFruits = FindObjectsOfType<Fruit>();
-        foreach (Fruit fruit in allFruits)
+        for (int i = activeFruits.Count - 1; i >= 0; i--)
         {
-            if (fruit != null)
-            {
-                Destroy(fruit.gameObject);
-            }
+            ReleaseFruit(activeFruits[i]);
         }
+        activeFruits.Clear();
     }
 
     /// <summary>抽取“下一个水果”索引（只在前 maxSpawnableIndex 个里随机），并通知 UI 更新预览。</summary>
@@ -339,10 +427,12 @@ public class GameManager : MonoBehaviour
         int index = NextFruitIndex;
         PrepareNextFruit();
 
-        // 在出生点实例化并设为“当前可拖拽水果”
-        Fruit prefab = fruits[index];
-        Vector3 spawnPos = ftuirTransform.position;
-        currentFruit = Instantiate(prefab, spawnPos, Quaternion.identity);
+        // 从对象池取出并设为“当前可拖拽水果”
+        currentFruit = AcquireFruit(index, ftuirTransform.position);
+        if (currentFruit == null)
+        {
+            return;
+        }
         currentFruit.SetupAsCurrent();
     }
 
@@ -421,25 +511,32 @@ public class GameManager : MonoBehaviour
 
         // 新水果放在两个水果连线的中点
         Vector2 centerPos = (currentPos + collisionPos) * 0.5f;
-        // 生成高一级水果：先播放入场动画，再按“合并产物”初始化物理与状态
-        Fruit newFruit = Instantiate(fruits[index], centerPos, Quaternion.identity);
-        newFruit.PlaySpawnAnimation();
-        newFruit.SetupAsMerged();
+        // 从池中取高一级水果：先播放入场动画，再按“合并产物”初始化物理与状态
+        Fruit newFruit = AcquireFruit(index, centerPos);
+        if (newFruit != null)
+        {
+            newFruit.PlaySpawnAnimation();
+            newFruit.SetupAsMerged();
+        }
 
-        // 计分：(等级+1)*10（Fruit1 合并得 20，Fruit2 得 30，依此类推）
+        // 计分：(等级+1)*10（Fruit1 合成 Fruit2 得 10，Fruit2 得 20，… Fruit5 得 50）
         int score = GetMergeScore(fruitType);
         AddScore(score);
 
-        // 表现层反馈：音效、粒子+震屏、震动、飘分（各管理器判空安全）
-        AudioManager.Instance?.PlayMergeSound();
-        EffectsManager.Instance?.PlayMergeEffect(centerPos, (int)fruitType);
-        VibrationManager.Instance?.VibrateMerge();
-        ScorePopupManager.Instance?.Show(centerPos, score);
+        // 表现层反馈：音效、粒子+震屏、震动、飘分（显式引用，判空安全）
+        audioManager?.PlayMergeSound();
+        effectsManager?.PlayMergeEffect(centerPos, (int)fruitType);
+        vibrationManager?.VibrateMerge();
+        scorePopupManager?.Show(centerPos, score);
+
+        // 合并完成：被合并的两个水果统一在这里归还对象池（Fruit 不再自行 Destroy）
+        ReleaseFruit(destroyedFruit);
+        ReleaseFruit(otherDestroyedFruit);
 
         return newFruit;
     }
 
-    // 合并得分公式：((int)fruitType + 1) * 10
+    // 合并得分公式：((int)fruitType + 1) * 10（Fruit1=0 → 10 分）
     private int GetMergeScore(FruitType fruitType)
     {
         return ((int)fruitType + 1) * 10;
@@ -476,9 +573,9 @@ public class GameManager : MonoBehaviour
         StopSpawnCoroutine();
         // 结算面板根据 finalScore >= highScore 判断是否高亮“新纪录”
         uiManager?.ShowGameOverPanel(CurrentScore, HighScore);
-        // 结束音效与震动（无资源/未开开关时静默）
-        AudioManager.Instance?.PlayGameOverSound();
-        VibrationManager.Instance?.VibrateGameOver();
+        // 结束音效与震动（显式引用，无资源/未开开关时静默）
+        audioManager?.PlayGameOverSound();
+        vibrationManager?.VibrateGameOver();
     }
 
     // 显示开始面板并刷新首页最高分
@@ -496,70 +593,6 @@ public class GameManager : MonoBehaviour
         {
             ScheduleSpawn();
         }
-    }
-
-    /// <summary>确保存在死亡线：优先复用已有 DeathLine；否则创建带触发器+LineRenderer 的物体并挂上 DeathLine。</summary>
-    private void EnsureDeathLine()
-    {
-        // 场景中已有 DeathLine 组件则直接返回
-        DeathLine existing = FindObjectOfType<DeathLine>();
-        if (existing != null)
-        {
-            return;
-        }
-
-        // 尝试复用名为 DeathLine 的物体；不存在则新建并放到 (0, deathLineY, 0)
-        GameObject deathLineObj = GameObject.Find("DeathLine");
-        if (deathLineObj == null)
-        {
-            deathLineObj = new GameObject("DeathLine");
-            deathLineObj.transform.position = new Vector3(0, deathLineY, 0);
-
-            // 触发器宽度覆盖左右边界，高 0.2
-            BoxCollider2D col = deathLineObj.AddComponent<BoxCollider2D>();
-            col.size = new Vector2(rightBound - leftBound + 1f, 0.2f);
-            col.isTrigger = true;
-
-            LineRenderer lr = deathLineObj.AddComponent<LineRenderer>();
-            // 红色 2 点线段，本地空间从 leftBound 画到 rightBound
-            lr.positionCount = 2;
-            lr.SetPositions(new Vector3[]
-            {
-                new Vector3(leftBound, 0, 0),
-                new Vector3(rightBound, 0, 0)
-            });
-            lr.startWidth = 0.05f;
-            lr.endWidth = 0.05f;
-            lr.material = new Material(Shader.Find("Sprites/Default"));
-            lr.startColor = Color.red;
-            lr.endColor = Color.red;
-            lr.useWorldSpace = false;
-        }
-
-        // 挂上判定脚本（每帧触发 OnTriggerStay2D 累计停留时间）
-        deathLineObj.AddComponent<DeathLine>();
-    }
-
-    // 兜底补建：缺失哪个管理器就新建同名 GameObject 并挂上组件（P0 计划改为显式接线）
-    private void EnsureManagers()
-    {
-        EnsureManager<AudioManager>();
-        EnsureManager<EffectsManager>();
-        EnsureManager<ScorePopupManager>();
-        EnsureManager<VibrationManager>();
-    }
-
-    // 泛型补建：场景中找不到 T 类型组件时新建对象挂载
-    private void EnsureManager<T>() where T : MonoBehaviour
-    {
-        T existing = FindObjectOfType<T>();
-        if (existing != null)
-        {
-            return;
-        }
-
-        GameObject managerObj = new GameObject(typeof(T).Name);
-        managerObj.AddComponent<T>();
     }
 
     // 编辑器选中时绘制死亡线（红）与顶部边界（绿，取出生点高度）
