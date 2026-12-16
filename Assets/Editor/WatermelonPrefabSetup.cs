@@ -372,8 +372,6 @@ namespace WatermelonEditor
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(GameHudPanelPrefabPath) != null)
             {
-                // 兼容 P0-3 旧版 HUD Prefab：若缺少“设置”按钮则补进 Prefab 资产（保留 GUID 与实例连接）
-                EnsureHudSettingsButtonOnExistingPrefab();
                 return;
             }
 
@@ -382,45 +380,7 @@ namespace WatermelonEditor
             Image bg = root.GetComponent<Image>();
             bg.enabled = false;
 
-            // 左上角：当前分数（锚点/轴心左上）
-            Text score = CreateText(root.transform, "ScoreText", "0", 72);
-            score.rectTransform.anchorMin = new Vector2(0f, 1f);
-            score.rectTransform.anchorMax = new Vector2(0f, 1f);
-            score.rectTransform.pivot = new Vector2(0f, 1f);
-            // 左上角先放圆形“设置”按钮，分数右移避开
-            score.rectTransform.anchoredPosition = new Vector2(200f, -55f);
-            score.rectTransform.sizeDelta = new Vector2(300f, 100f);
-
-            // 右上角：最高分（锚点/轴心右上）
-            Text highScore = CreateText(root.transform, "HighScoreText", "最高分: 0", 48);
-            highScore.rectTransform.anchorMin = new Vector2(1f, 1f);
-            highScore.rectTransform.anchorMax = new Vector2(1f, 1f);
-            highScore.rectTransform.pivot = new Vector2(1f, 1f);
-            highScore.rectTransform.anchoredPosition = new Vector2(-50f, -50f);
-            highScore.rectTransform.sizeDelta = new Vector2(400f, 80f);
-
-            // 右上“下一个”标签
-            Text previewLabel = CreateText(root.transform, "NextLabel", "下一个", 36);
-            previewLabel.rectTransform.anchorMin = new Vector2(1f, 1f);
-            previewLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            previewLabel.rectTransform.pivot = new Vector2(1f, 1f);
-            previewLabel.rectTransform.anchoredPosition = new Vector2(-50f, -140f);
-            previewLabel.rectTransform.sizeDelta = new Vector2(150f, 50f);
-
-            // 下一个水果预览图（锚点右上，由 UIManager.UpdateNextFruitPreview 动态换图）
-            GameObject previewObj = new GameObject("NextFruitPreview", typeof(RectTransform), typeof(Image));
-            previewObj.transform.SetParent(root.transform, false);
-            RectTransform previewRt = previewObj.GetComponent<RectTransform>();
-            previewRt.anchorMin = new Vector2(1f, 1f);
-            previewRt.anchorMax = new Vector2(1f, 1f);
-            previewRt.pivot = new Vector2(1f, 1f);
-            previewRt.anchoredPosition = new Vector2(-50f, -200f);
-            previewRt.sizeDelta = new Vector2(120f, 120f);
-            Image previewImage = previewObj.GetComponent<Image>();
-            previewImage.preserveAspect = true;
-            previewImage.raycastTarget = false;
-
-            // 左上角圆形“设置”按钮：局内点击打开设置面板并暂停（UIManager 在 HUD 显示时把 timeScale 置 0）
+            // ── 左上角：圆形“设置”按钮（140×140），局内点击暂停并打开设置 ──
             Button hudSettingsButton = CreateButton(root.transform, "SettingsButton", "设置", 140f, 32);
             RectTransform hudBtnRt = hudSettingsButton.GetComponent<RectTransform>();
             hudBtnRt.anchorMin = new Vector2(0f, 1f);
@@ -429,61 +389,49 @@ namespace WatermelonEditor
             hudBtnRt.anchoredPosition = new Vector2(40f, -40f);
             hudBtnRt.sizeDelta = new Vector2(140f, 140f);
 
+            // ── 右上角信息区（全部右对齐，自上而下：分数 / 最高分 / 下一个标签+预览）──
+
+            // 1) 当前分数
+            Text score = CreateText(root.transform, "ScoreText", "分数: 0", 56);
+            score.alignment = TextAnchor.MiddleRight;
+            score.rectTransform.anchorMin = new Vector2(1f, 1f);
+            score.rectTransform.anchorMax = new Vector2(1f, 1f);
+            score.rectTransform.pivot = new Vector2(1f, 1f);
+            score.rectTransform.anchoredPosition = new Vector2(-44f, -34f);
+            score.rectTransform.sizeDelta = new Vector2(440f, 76f);
+
+            // 2) 最高分
+            Text highScore = CreateText(root.transform, "HighScoreText", "最高分: 0", 36);
+            highScore.alignment = TextAnchor.MiddleRight;
+            highScore.rectTransform.anchorMin = new Vector2(1f, 1f);
+            highScore.rectTransform.anchorMax = new Vector2(1f, 1f);
+            highScore.rectTransform.pivot = new Vector2(1f, 1f);
+            highScore.rectTransform.anchoredPosition = new Vector2(-44f, -112f);
+            highScore.rectTransform.sizeDelta = new Vector2(440f, 48f);
+
+            // 3) “下一个”标签（与预览图同一行，位于预览图左侧）
+            Text previewLabel = CreateText(root.transform, "NextLabel", "下一个", 32);
+            previewLabel.alignment = TextAnchor.MiddleRight;
+            previewLabel.rectTransform.anchorMin = new Vector2(1f, 1f);
+            previewLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
+            previewLabel.rectTransform.pivot = new Vector2(1f, 1f);
+            previewLabel.rectTransform.anchoredPosition = new Vector2(-154f, -190f);
+            previewLabel.rectTransform.sizeDelta = new Vector2(120f, 48f);
+
+            // 4) 下一个水果预览图（固定 100×100 框，preserveAspect 自适应，锚点/轴心右上）
+            GameObject previewObj = new GameObject("NextFruitPreview", typeof(RectTransform), typeof(Image));
+            previewObj.transform.SetParent(root.transform, false);
+            RectTransform previewRt = previewObj.GetComponent<RectTransform>();
+            previewRt.anchorMin = new Vector2(1f, 1f);
+            previewRt.anchorMax = new Vector2(1f, 1f);
+            previewRt.pivot = new Vector2(1f, 1f);
+            previewRt.anchoredPosition = new Vector2(-44f, -172f);
+            previewRt.sizeDelta = new Vector2(100f, 100f);
+            Image previewImage = previewObj.GetComponent<Image>();
+            previewImage.preserveAspect = true;
+            previewImage.raycastTarget = false;
+
             SavePrefab(root, GameHudPanelPrefabPath);
-        }
-
-        // 兼容旧版 HUD Prefab：缺少设置按钮时补到左上角，并把分数文本右移避开（保留 Prefab GUID）
-        private static void EnsureHudSettingsButtonOnExistingPrefab()
-        {
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GameHudPanelPrefabPath);
-            if (prefab == null)
-            {
-                return;
-            }
-
-            bool hasButton = prefab.transform.Find("SettingsButton") != null;
-            Transform scoreTransform = prefab.transform.Find("ScoreText");
-            bool scoreNeedsMove = scoreTransform != null && scoreTransform.GetComponent<RectTransform>().anchoredPosition.x < 150f;
-            if (hasButton && !scoreNeedsMove)
-            {
-                return;
-            }
-
-            GameObject contents = PrefabUtility.LoadPrefabContents(GameHudPanelPrefabPath);
-            if (!hasButton)
-            {
-                Button hudSettingsButton = CreateButton(contents.transform, "SettingsButton", "设置", 140f, 32);
-                RectTransform hudBtnRt = hudSettingsButton.GetComponent<RectTransform>();
-                hudBtnRt.anchorMin = new Vector2(0f, 1f);
-                hudBtnRt.anchorMax = new Vector2(0f, 1f);
-                hudBtnRt.pivot = new Vector2(0f, 1f);
-                hudBtnRt.anchoredPosition = new Vector2(40f, -40f);
-                hudBtnRt.sizeDelta = new Vector2(140f, 140f);
-            }
-            else
-            {
-                // 已有旧版右上按钮：挪到左上并改成圆形
-                Transform btn = contents.transform.Find("SettingsButton");
-                RectTransform btnRt = btn.GetComponent<RectTransform>();
-                btnRt.anchorMin = new Vector2(0f, 1f);
-                btnRt.anchorMax = new Vector2(0f, 1f);
-                btnRt.pivot = new Vector2(0f, 1f);
-                btnRt.anchoredPosition = new Vector2(40f, -40f);
-                btnRt.sizeDelta = new Vector2(140f, 140f);
-                Image img = btn.GetComponent<Image>();
-                if (img != null) { img.type = Image.Type.Simple; img.preserveAspect = true; }
-            }
-
-            Transform score = contents.transform.Find("ScoreText");
-            if (score != null)
-            {
-                RectTransform scoreRt = score.GetComponent<RectTransform>();
-                scoreRt.anchoredPosition = new Vector2(200f, -55f);
-                scoreRt.sizeDelta = new Vector2(300f, 100f);
-            }
-
-            PrefabUtility.SaveAsPrefabAsset(contents, GameHudPanelPrefabPath);
-            PrefabUtility.UnloadPrefabContents(contents);
         }
 
         private static void EnsureGameOverPanelPrefab()

@@ -338,6 +338,13 @@ public class Fruit : MonoBehaviour
     /// <summary>碰撞处理：不同级水果碰撞只触发下一次生成；同级水果碰撞触发合并；碰地板触发下一次生成。</summary>
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        // 已被合并回收（对象池停用）后，Unity 可能仍派发同一物理步内的第二次碰撞回调：
+        // 此时 hasCombined 已在 ResetForPool 复位，必须直接忽略，否则一次碰撞会合成两次（生成两个水果）
+        if (!isActiveAndEnabled)
+        {
+            return;
+        }
+
         // 无 GameManager 或已结束时不处理
         if (GameManager.Instance == null || GameManager.Instance.IsGameOver)
         {

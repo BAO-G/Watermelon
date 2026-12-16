@@ -58,6 +58,8 @@ public class UIManager : MonoBehaviour
     private SaveService saveService;
     // 是否由“对局中打开设置”触发了暂停（关闭设置时据此恢复 Time.timeScale）
     private bool settingsPausedTime;
+    // 上一次显示的最高分：用于判断本次是否真正刷新纪录（避免每次加分都播放破纪录动画导致文字越弹越大）
+    private int lastDisplayedHighScore = -1;
 
     // Awake：为三个面板补齐 CanvasGroup，并绑定设置/教程按钮、确保教程初始隐藏
     private void Awake()
@@ -308,20 +310,27 @@ public class UIManager : MonoBehaviour
     /// <summary>刷新当前分数与最高分文本，并播放加分/打破纪录动效。</summary>
     public void UpdateScore(int score, int highScore)
     {
-        // 本帧是否“打破最高分”：分数 > 0 且 >= 传入的最高分
-        bool isNewHighScore = score > 0 && score >= highScore;
+        // 只有最高分比上一次显示值更高时才播放破纪录闪烁（等值/首次显示不算，避免每分都叠加动画）
+        bool isNewHighScore = lastDisplayedHighScore >= 0 && score > 0 && highScore > lastDisplayedHighScore;
+        lastDisplayedHighScore = highScore;
 
-        // 分数文本：更新内容 → 缩放脉冲 → 白色变金色再变回白色
+        // 分数文本（右上角“分数: N”）：先清掉旧 Tween 并复位颜色/缩放，再播放脉冲与变色
         if (scoreText != null)
         {
-            scoreText.text = score.ToString();
+            scoreText.text = "分数: " + score;
+            DOTween.Kill(scoreText);
             scoreText.transform.DOKill();
+            scoreText.color = Color.white;
             scoreText.transform.localScale = Vector3.one;
             scoreText.transform.DOPunchScale(Vector3.one * scorePunchScale, 0.3f, 6);
-
-            // 分数变色：白色 → 金色 → 白色，增强反馈感
             scoreText.DOColor(new Color(1f, 0.85f, 0.3f), 0.15f)
-                .OnComplete(() => scoreText.DOColor(Color.white, 0.25f));
+                .OnComplete(() =>
+                {
+                    if (scoreText != null)
+                    {
+                        scoreText.DOColor(Color.white, 0.25f);
+                    }
+                });
         }
 
         if (highScoreText != null)
@@ -329,7 +338,7 @@ public class UIManager : MonoBehaviour
             highScoreText.text = "最高分: " + highScore;
         }
 
-        // 打破最高分时播放闪烁效果
+        // 真正打破最高分时播放闪烁效果
         if (isNewHighScore)
         {
             PlayHighScoreBreak();
@@ -362,12 +371,9 @@ public class UIManager : MonoBehaviour
             .SetEase(Ease.InBack)
             .OnComplete(() =>
             {
-                // 换图、保持比例、按原图尺寸设置后整体缩到 0.6，再弹回原始大小
+                // 换图并保持比例，在固定预览框内自适应显示，不再改 RectTransform 尺寸（避免影响右上角布局）
                 nextFruitImage.sprite = sr.sprite;
                 nextFruitImage.preserveAspect = true;
-                nextFruitImage.SetNativeSize();
-                nextFruitImage.rectTransform.sizeDelta *= 0.6f;
-
                 nextFruitImage.transform.DOScale(1f, nextFruitSwapDuration * 0.5f)
                     .SetEase(Ease.OutBack);
             });
@@ -422,9 +428,21 @@ public class UIManager : MonoBehaviour
     {
         if (highScoreText == null) return;
 
-        Sequence seq = DOTween.Sequence();
-        seq.Append(highScoreText.DOColor(new Color(1f, 0.85f, 0.3f), 0.15f));
-        seq.Join(highScoreText.transform.DOPunchScale(Vector3.one * 0.15f, 0.4f, 8));
-        seq.Append(highScoreText.DOColor(Color.white, 0.4f));
+        // 先终止旧 Tween 并复位缩放/颜色：旧实现每次合成都新建 Sequence 叠加 DOPunchScale，
+        // 连续的 DOPunchScale 会在未归零的缩放上继续累加，导致最高分文字越变越大。
+        DOTween.Kill(highScoreText);
+        highScoreText.transform.DOKill();
+        highScoreText.color = Color.white;
+        highScoreText.transform.localScale = Vector3.one;
+
+        highScoreText.transform.DOPunchScale(Vector3.one * 0.12f, 0.35f, 8);
+        highScoreText.DOColor(new Color(1f, 0.85f, 0.3f), 0.12f)
+            .OnComplete(() =>
+            {
+                if (highScoreText != null)
+                {
+                    highScoreText.DOColor(Color.white, 0.25f);
+                }
+            });
     }
 }
