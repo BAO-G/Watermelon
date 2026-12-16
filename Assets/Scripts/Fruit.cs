@@ -14,6 +14,7 @@
 // ============================================================
 using System.Collections;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using DG.Tweening;
 
 /// <summary>水果等级：Fruit1=0（最小）… Fruit6=5（最大，不再合并）。</summary>
@@ -54,6 +55,8 @@ public class Fruit : MonoBehaviour
     private bool hasNotifiedLand;
     // isCheckingLand：是否正在等待落地复核协程
     private bool isCheckingLand;
+    // isDragging：本次按下是否从非 UI 区域开始（点 UI 按钮/面板时不拖动水果）
+    private bool isDragging;
     // fallStartTime：开始下落的时刻，用于 5 秒安全超时
     private float fallStartTime;
     // 组件与初始缩放缓存
@@ -206,6 +209,7 @@ public class Fruit : MonoBehaviour
         hasCombined = false;
         hasNotifiedLand = false;
         isCheckingLand = false;
+        isDragging = false;
         fruitState = FruitState.Ready;
 
         if (rb != null)
@@ -229,6 +233,7 @@ public class Fruit : MonoBehaviour
         hasCombined = false;
         hasNotifiedLand = false;
         isCheckingLand = false;
+        isDragging = false;
         fruitState = FruitState.Ready;
 
         if (rb != null)
@@ -252,28 +257,57 @@ public class Fruit : MonoBehaviour
             return;
         }
 
-        // 鼠标按下：打开碰撞体（之后落地/碰撞检测需要）
-        if (Input.GetMouseButtonDown(0))
+        // 鼠标按下：只有没点在 UI 上才开始拖拽（否则点设置/按钮时水果会跟着鼠标走）
+        if (Input.GetMouseButtonDown(0) && !IsPointerOverUi())
         {
+            isDragging = true;
             if (circleCollider != null)
             {
                 circleCollider.enabled = true;
             }
         }
 
-        // 按住：X 方向跟随鼠标，并夹在 [LeftBound, RightBound] 内
-        if (Input.GetMouseButton(0))
+        // 按住且本次拖拽从非 UI 区域开始：X 方向跟随鼠标，并夹在 [LeftBound, RightBound] 内
+        if (isDragging && Input.GetMouseButton(0))
         {
             Vector3 worldPos = Camera.main.ScreenToWorldPoint(Input.mousePosition);
             float clampedX = Mathf.Clamp(worldPos.x, GameManager.Instance.LeftBound, GameManager.Instance.RightBound);
             transform.position = new Vector3(clampedX, transform.position.y, transform.position.z);
         }
 
-        // 松开：释放下落（isReleased 防止重复触发）
-        if (Input.GetMouseButtonUp(0) && !isReleased)
+        // 松开：仅当真正处于拖拽状态时才释放；点 UI 不触发 Release
+        if (Input.GetMouseButtonUp(0))
         {
-            Release();
+            if (isDragging && !isReleased)
+            {
+                Release();
+            }
+            isDragging = false;
         }
+    }
+
+    // 指针是否落在可接收射线的 UI 上（同时覆盖鼠标与触屏 fingerId）
+    private static bool IsPointerOverUi()
+    {
+        EventSystem eventSystem = EventSystem.current;
+        if (eventSystem == null)
+        {
+            return false;
+        }
+
+        if (eventSystem.IsPointerOverGameObject())
+        {
+            return true;
+        }
+
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            if (eventSystem.IsPointerOverGameObject(Input.GetTouch(i).fingerId))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>松手释放：进入 Falling，开启重力与碰撞体，给一个向下初速度并上报下落。</summary>
@@ -380,6 +414,7 @@ public class Fruit : MonoBehaviour
         isCurrent = false;
         isReleased = true;
         hasCombined = false;
+        isDragging = false;
         fallStartTime = Time.time;
 
         // 恢复重力、打开碰撞体
