@@ -2,7 +2,7 @@
 // UIButtonAnimator.cs —— UI 按钮交互反馈动画
 // 用法：挂在带 Button 的物体上（[RequireComponent(typeof(Button))]），由编辑器建按钮时自动添加。
 // 效果：悬停放大 + 半透明；按下缩小 + 更透明；抬起回到悬停态；移出恢复原样。均基于 DOTween。
-// 备注：事件回调会检查 button.interactable，不可交互时不播放动画。
+// 备注：事件回调会检查 button.interactable；Tween 使用 SetUpdate(true)，暂停(timeScale=0)时仍有反馈。
 // ============================================================
 using UnityEngine;
 using UnityEngine.UI;
@@ -54,8 +54,9 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
         transform.DOKill();
         transform.DOScale(originalScale * hoverScale, scaleDuration)
-            .SetEase(Ease.OutBack, 0.5f);
-        canvasGroup.DOFade(hoverAlpha, fadeDuration);
+            .SetEase(Ease.OutBack, 0.5f)
+            .SetUpdate(true);
+        canvasGroup.DOFade(hoverAlpha, fadeDuration).SetUpdate(true);
     }
 
     /// <summary>指针移出：恢复原始缩放与完全不透明。</summary>
@@ -65,8 +66,9 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
         transform.DOKill();
         transform.DOScale(originalScale, scaleDuration)
-            .SetEase(Ease.OutBack, 0.5f);
-        canvasGroup.DOFade(1f, fadeDuration);
+            .SetEase(Ease.OutBack, 0.5f)
+            .SetUpdate(true);
+        canvasGroup.DOFade(1f, fadeDuration).SetUpdate(true);
     }
 
     /// <summary>按下：缩小 + 更透明，制造“按下去”的反馈。</summary>
@@ -76,8 +78,9 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
         transform.DOKill();
         transform.DOScale(originalScale * pressScale, scaleDuration * 0.6f)
-            .SetEase(Ease.InBack);
-        canvasGroup.DOFade(pressAlpha, fadeDuration * 0.6f);
+            .SetEase(Ease.InBack)
+            .SetUpdate(true);
+        canvasGroup.DOFade(pressAlpha, fadeDuration * 0.6f).SetUpdate(true);
     }
 
     /// <summary>抬起：回到悬停态（放大 + 半透明）。</summary>
@@ -87,8 +90,9 @@ public class UIButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
         transform.DOKill();
         transform.DOScale(originalScale * hoverScale, scaleDuration)
-            .SetEase(Ease.OutBack, 0.5f);
-        canvasGroup.DOFade(hoverAlpha, fadeDuration);
+            .SetEase(Ease.OutBack, 0.5f)
+            .SetUpdate(true);
+        canvasGroup.DOFade(hoverAlpha, fadeDuration).SetUpdate(true);
     }
 
     // 组件禁用时终止全部 Tween，避免面板关闭后动画残留

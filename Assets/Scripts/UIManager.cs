@@ -25,6 +25,7 @@ public class UIManager : MonoBehaviour
     public GameObject tutorialPanel;
     public Button homeSettingsButton;
     public Button gameOverSettingsButton;
+    public Button hudSettingsButton;
     public Button tutorialDismissButton;
 
     // 各面板上的文本引用（startHighScoreText 当前场景中为 null）
@@ -55,6 +56,8 @@ public class UIManager : MonoBehaviour
     private Sequence currentTransition;
     // 注入的存档服务（Bind 时来自 GameManager）
     private SaveService saveService;
+    // 是否由“对局中打开设置”触发了暂停（关闭设置时据此恢复 Time.timeScale）
+    private bool settingsPausedTime;
 
     // Awake：为三个面板补齐 CanvasGroup，并绑定设置/教程按钮、确保教程初始隐藏
     private void Awake()
@@ -70,7 +73,9 @@ public class UIManager : MonoBehaviour
 
         if (homeSettingsButton != null) homeSettingsButton.onClick.AddListener(OpenSettings);
         if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.AddListener(OpenSettings);
+        if (hudSettingsButton != null) hudSettingsButton.onClick.AddListener(OpenSettings);
         if (tutorialDismissButton != null) tutorialDismissButton.onClick.AddListener(DismissTutorial);
+        if (settingsPanel != null) settingsPanel.OnClosed += HandleSettingsClosed;
     }
 
     /// <summary>注入存档服务（由 GameManager.Start 调用）：同步首页最高分并订阅存档变化。</summary>
@@ -95,14 +100,33 @@ public class UIManager : MonoBehaviour
         UpdateStartHighScore(profile.highScore);
     }
 
-    // 首页 / 结算面板的“设置”按钮：打开设置面板（面板内部自行刷新开关状态）
+    // 首页 / 结算 / 对局 HUD 的“设置”按钮：打开设置面板（面板内部自行刷新开关状态）
     private void OpenSettings()
     {
         if (settingsPanel == null || saveService == null)
         {
             return;
         }
+
+        // 从对局 HUD 打开（GameHudPanel 正处于显示状态）视为局内暂停：冻结时间
+        // 首页/结算打开时 gamePanel 已隐藏，不改变 Time.timeScale
+        if (!settingsPanel.gameObject.activeSelf && gamePanel != null && gamePanel.activeSelf)
+        {
+            settingsPausedTime = true;
+            Time.timeScale = 0f;
+        }
+
         settingsPanel.Open(saveService);
+    }
+
+    // 设置面板关闭：若此前是局内暂停打开的，恢复时间流速
+    private void HandleSettingsClosed()
+    {
+        if (settingsPausedTime)
+        {
+            settingsPausedTime = false;
+            Time.timeScale = 1f;
+        }
     }
 
     /// <summary>首次进入对局时显示教程提示；已看过 tutorialSeen 或未接线时不显示。</summary>
@@ -356,7 +380,16 @@ public class UIManager : MonoBehaviour
 
         if (homeSettingsButton != null) homeSettingsButton.onClick.RemoveListener(OpenSettings);
         if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.RemoveListener(OpenSettings);
+        if (hudSettingsButton != null) hudSettingsButton.onClick.RemoveListener(OpenSettings);
         if (tutorialDismissButton != null) tutorialDismissButton.onClick.RemoveListener(DismissTutorial);
+        if (settingsPanel != null) settingsPanel.OnClosed -= HandleSettingsClosed;
+
+        // 若面板被销毁时仍处于局内暂停状态，兜底恢复时间流速，避免 timeScale 卡在 0
+        if (settingsPausedTime)
+        {
+            settingsPausedTime = false;
+            Time.timeScale = 1f;
+        }
 
         if (saveService != null)
         {

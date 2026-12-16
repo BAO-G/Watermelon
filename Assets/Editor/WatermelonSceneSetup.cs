@@ -319,6 +319,7 @@ namespace WatermelonEditor
 
             uiManager.homeSettingsButton = FindComponent<Button>(homePanel, "SettingsButton");
             uiManager.gameOverSettingsButton = FindComponent<Button>(gameOverPanel, "SettingsButton");
+            uiManager.hudSettingsButton = FindComponent<Button>(gameHudPanel, "SettingsButton");
             uiManager.settingsPanel = settingsPanel != null ? settingsPanel.GetComponent<SettingsPanel>() : null;
             uiManager.tutorialPanel = tutorialPanel;
             uiManager.tutorialDismissButton = FindComponent<Button>(tutorialPanel, "DismissButton");
@@ -338,7 +339,7 @@ namespace WatermelonEditor
                 Debug.LogError("[WatermelonSceneSetup] 有面板文本/图片引用未找到，请检查面板 Prefab 内的子物体命名");
             }
             if (uiManager.homeSettingsButton == null || uiManager.gameOverSettingsButton == null ||
-                uiManager.tutorialDismissButton == null)
+                uiManager.hudSettingsButton == null || uiManager.tutorialDismissButton == null)
             {
                 Debug.LogError("[WatermelonSceneSetup] 设置/教程按钮引用未找到，请检查面板 Prefab 内的子物体命名");
             }

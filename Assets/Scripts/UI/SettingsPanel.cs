@@ -1,3 +1,4 @@
+using System;
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,6 +27,9 @@ public class SettingsPanel : MonoBehaviour
 
     [Header("动画")]
     [SerializeField] private float openDuration = 0.2f;
+
+    /// <summary>面板关闭时触发（UIManager 用于在局内暂停后恢复 Time.timeScale）。</summary>
+    public event Action OnClosed;
 
     private SaveService saveService;
     private CanvasGroup canvasGroup;
@@ -84,9 +88,10 @@ public class SettingsPanel : MonoBehaviour
         }
     }
 
-    /// <summary>关闭设置面板并取消未完成的“确认重置”。</summary>
+    /// <summary>关闭设置面板并取消未完成的“确认重置”；若原本处于打开状态则通知 OnClosed。</summary>
     public void Close()
     {
+        bool wasActive = gameObject.activeSelf;
         confirmReset = false;
         RefreshLabels();
 
@@ -95,7 +100,15 @@ public class SettingsPanel : MonoBehaviour
         {
             canvasGroup.DOKill();
         }
-        gameObject.SetActive(false);
+        if (gameObject.activeSelf)
+        {
+            gameObject.SetActive(false);
+        }
+
+        if (wasActive)
+        {
+            OnClosed?.Invoke();
+        }
     }
 
     private void ToggleSound()

@@ -371,6 +371,8 @@ namespace WatermelonEditor
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(GameHudPanelPrefabPath) != null)
             {
+                // 兼容 P0-3 旧版 HUD Prefab：若缺少“设置”按钮则补进 Prefab 资产（保留 GUID 与实例连接）
+                EnsureHudSettingsButtonOnExistingPrefab();
                 return;
             }
 
@@ -416,7 +418,37 @@ namespace WatermelonEditor
             previewImage.preserveAspect = true;
             previewImage.raycastTarget = false;
 
+            // 右上“设置”按钮：局内点击打开设置面板并暂停（UIManager 在 HUD 显示时把 timeScale 置 0）
+            Button hudSettingsButton = CreateButton(root.transform, "SettingsButton", "设置", 200f, 92f, 38);
+            RectTransform hudBtnRt = hudSettingsButton.GetComponent<RectTransform>();
+            hudBtnRt.anchorMin = new Vector2(1f, 1f);
+            hudBtnRt.anchorMax = new Vector2(1f, 1f);
+            hudBtnRt.pivot = new Vector2(1f, 1f);
+            hudBtnRt.anchoredPosition = new Vector2(-50f, -340f);
+            hudBtnRt.sizeDelta = new Vector2(200f, 92f);
+
             SavePrefab(root, GameHudPanelPrefabPath);
+        }
+
+        // 给已存在的 GameHudPanel.prefab 补充右上“设置”按钮（仅当缺失时）
+        private static void EnsureHudSettingsButtonOnExistingPrefab()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(GameHudPanelPrefabPath);
+            if (prefab == null || prefab.transform.Find("SettingsButton") != null)
+            {
+                return;
+            }
+
+            GameObject contents = PrefabUtility.LoadPrefabContents(GameHudPanelPrefabPath);
+            Button hudSettingsButton = CreateButton(contents.transform, "SettingsButton", "设置", 200f, 92f, 38);
+            RectTransform hudBtnRt = hudSettingsButton.GetComponent<RectTransform>();
+            hudBtnRt.anchorMin = new Vector2(1f, 1f);
+            hudBtnRt.anchorMax = new Vector2(1f, 1f);
+            hudBtnRt.pivot = new Vector2(1f, 1f);
+            hudBtnRt.anchoredPosition = new Vector2(-50f, -340f);
+            hudBtnRt.sizeDelta = new Vector2(200f, 92f);
+            PrefabUtility.SaveAsPrefabAsset(contents, GameHudPanelPrefabPath);
+            PrefabUtility.UnloadPrefabContents(contents);
         }
 
         private static void EnsureGameOverPanelPrefab()
