@@ -222,6 +222,101 @@ namespace WatermelonEditor
             return text;
         }
 
+        /// <summary>
+        /// 子菜单按钮：Unity 原生 Image + Button 的矩形控件，不再复用西瓜圆形贴图。
+        /// 深紫底 + 奶油描边，配合浅色文字，保证多行菜单清晰不重叠。
+        /// </summary>
+        private static Button CreateMenuButton(Transform parent, string name, string label, Vector2 size, int fontSize = 30)
+        {
+            GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(Outline));
+            obj.transform.SetParent(parent, false);
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+
+            Image image = obj.GetComponent<Image>();
+            image.sprite = null;
+            image.type = Image.Type.Simple;
+            image.preserveAspect = false;
+            image.color = new Color(0.24f, 0.19f, 0.31f, 0.98f);
+            image.raycastTarget = true;
+
+            Outline outline = obj.GetComponent<Outline>();
+            outline.effectColor = new Color(1f, 0.94f, 0.78f, 0.55f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            outline.useGraphicAlpha = true;
+
+            Button button = obj.GetComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.15f, 1.1f, 1.05f, 1f);
+            colors.pressedColor = new Color(0.75f, 0.72f, 0.8f, 1f);
+            colors.selectedColor = new Color(1.05f, 1.02f, 1f, 1f);
+            colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f);
+            colors.colorMultiplier = 1f;
+            button.colors = colors;
+
+            Text text = CreateText(obj.transform, "Text", label, fontSize);
+            text.rectTransform.anchorMin = Vector2.zero;
+            text.rectTransform.anchorMax = Vector2.one;
+            text.rectTransform.offsetMin = Vector2.zero;
+            text.rectTransform.offsetMax = Vector2.zero;
+            text.color = new Color(1f, 0.98f, 0.92f, 1f);
+
+            return button;
+        }
+
+        /// <summary>已有按钮改成子菜单矩形样式（保留 GameObject 与引用，只换外观/尺寸/位置）。</summary>
+        private static Button EnsureMenuButton(Transform parent, string name, string label, Vector2 size, Vector2 position, int fontSize = 30)
+        {
+            Button button = FindChildComponent<Button>(parent, name);
+            if (button == null)
+            {
+                button = CreateMenuButton(parent, name, label, size, fontSize);
+            }
+            else
+            {
+                Image image = button.GetComponent<Image>();
+                if (image != null)
+                {
+                    image.sprite = null;
+                    image.type = Image.Type.Simple;
+                    image.preserveAspect = false;
+                    image.color = new Color(0.24f, 0.19f, 0.31f, 0.98f);
+                }
+                Outline outline = button.GetComponent<Outline>();
+                if (outline == null) outline = button.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(1f, 0.94f, 0.78f, 0.55f);
+                outline.effectDistance = new Vector2(2f, -2f);
+                outline.useGraphicAlpha = true;
+                button.targetGraphic = image;
+                ColorBlock colors = button.colors;
+                colors.normalColor = Color.white;
+                colors.highlightedColor = new Color(1.15f, 1.1f, 1.05f, 1f);
+                colors.pressedColor = new Color(0.75f, 0.72f, 0.8f, 1f);
+                colors.selectedColor = new Color(1.05f, 1.02f, 1f, 1f);
+                colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.6f);
+                button.colors = colors;
+
+                Text labelText = button.GetComponentInChildren<Text>();
+                if (labelText != null)
+                {
+                    labelText.text = label;
+                    labelText.fontSize = fontSize;
+                    labelText.color = new Color(1f, 0.98f, 0.92f, 1f);
+                }
+            }
+
+            RectTransform rt = button.GetComponent<RectTransform>();
+            rt.sizeDelta = size;
+            rt.anchoredPosition = position;
+            return button;
+        }
+
         private static Button CreateButton(Transform parent, string name, string label, float size = 180f, int fontSize = 34)
         {
             // 按钮贴图为 163x163 正圆形：必须等高宽 Simple + preserveAspect，不能拉伸/九宫格，否则会压扁成椭圆
@@ -442,9 +537,9 @@ namespace WatermelonEditor
             Button settingsButton = CreateButton(root.transform, "SettingsButton", "设置", 180f, 38);
             settingsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -290f);
 
-            EnsureButton(root.transform, "DailyRewardButton", "每日", 120f, new Vector2(-230f, -470f));
-            EnsureButton(root.transform, "LeaderboardButton", "排行", 120f, new Vector2(0f, -470f));
-            EnsureButton(root.transform, "RateButton", "评分", 120f, new Vector2(230f, -470f));
+            EnsureMenuButton(root.transform, "DailyRewardButton", "每日奖励", new Vector2(220f, 76f), new Vector2(-240f, -480f), 28);
+            EnsureMenuButton(root.transform, "LeaderboardButton", "排行榜", new Vector2(220f, 76f), new Vector2(0f, -480f), 28);
+            EnsureMenuButton(root.transform, "RateButton", "评分", new Vector2(220f, 76f), new Vector2(240f, -480f), 28);
 
             SavePrefab(root, HomePanelPrefabPath);
         }
@@ -569,10 +664,10 @@ namespace WatermelonEditor
             rank.rectTransform.sizeDelta = new Vector2(600f, 48f);
             ApplyScoreTextStyle(rank);
             rank.gameObject.SetActive(false);
-            CreateButton(root.transform, "ShareButton", "分享", 130f, 28);
-            FindChildComponent<Button>(root.transform, "ShareButton").GetComponent<RectTransform>().anchoredPosition = new Vector2(-120f, -650f);
-            CreateButton(root.transform, "GameOverLeaderboardButton", "排行", 130f, 28);
-            FindChildComponent<Button>(root.transform, "GameOverLeaderboardButton").GetComponent<RectTransform>().anchoredPosition = new Vector2(120f, -650f);
+            CreateMenuButton(root.transform, "ShareButton", "分享", new Vector2(220f, 76f), 28)
+                .GetComponent<RectTransform>().anchoredPosition = new Vector2(-140f, -650f);
+            CreateMenuButton(root.transform, "GameOverLeaderboardButton", "排行榜", new Vector2(220f, 76f), 28)
+                .GetComponent<RectTransform>().anchoredPosition = new Vector2(140f, -650f);
 
             SavePrefab(root, GameOverPanelPrefabPath);
         }
@@ -599,24 +694,24 @@ namespace WatermelonEditor
             desc.rectTransform.sizeDelta = new Vector2(800f, 44f);
             desc.color = new Color(0.8f, 0.8f, 0.88f, 1f);
 
-            Button soundButton = CreateButton(box, "SoundButton", "音效：开", 180f, 30);
+            // 子菜单统一矩形按钮：行高 88、行距 140，避免圆形按钮堆叠重叠
+            Button soundButton = CreateMenuButton(box, "SoundButton", "音效：开", new Vector2(420f, 88f), 32);
             soundButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 300f);
 
-            Button musicButton = CreateButton(box, "MusicButton", "音乐：开", 180f, 30);
-            musicButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 105f);
+            Button musicButton = CreateMenuButton(box, "MusicButton", "音乐：开", new Vector2(420f, 88f), 32);
+            musicButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 160f);
 
-            Button hapticsButton = CreateButton(box, "HapticsButton", "震动：开", 180f, 30);
-            hapticsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -90f);
+            Button hapticsButton = CreateMenuButton(box, "HapticsButton", "震动：开", new Vector2(420f, 88f), 32);
+            hapticsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 20f);
 
-            Button removeAdsButton = CreateButton(box, "RemoveAdsButton", "去广告：关", 180f, 28);
-            removeAdsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -195f);
+            Button removeAdsButton = CreateMenuButton(box, "RemoveAdsButton", "去广告：关", new Vector2(420f, 88f), 32);
+            removeAdsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -120f);
 
-            Button resetButton = CreateButton(box, "ResetButton", "重置存档", 180f, 30);
-            resetButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -300f);
-            resetButton.GetComponent<Image>().color = new Color(0.95f, 0.45f, 0.42f, 1f);
+            Button resetButton = CreateMenuButton(box, "ResetButton", "重置存档", new Vector2(420f, 88f), 32);
+            resetButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -260f);
 
-            Button closeButton = CreateButton(box, "CloseButton", "关闭", 150f, 34);
-            closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -520f);
+            Button closeButton = CreateMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 82f), 32);
+            closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -430f);
 
             SettingsPanel panel = root.AddComponent<SettingsPanel>();
             SerializedObject so = new SerializedObject(panel);
@@ -704,26 +799,26 @@ namespace WatermelonEditor
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(RevivePanelPrefabPath) != null) return;
 
-            GameObject root = CreateStretchPanel("RevivePanel", 0.82f, true);
-            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(760f, 700f),
-                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+            GameObject root = CreateStretchPanel("RevivePanel", 0.92f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(800f, 760f),
+                new Color(0.13f, 0.11f, 0.17f, 0.99f));
 
             Text title = CreateText(box, "TitleText", "再试一次?", 64);
-            title.rectTransform.anchoredPosition = new Vector2(0f, 250f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 290f);
             title.rectTransform.sizeDelta = new Vector2(600f, 90f);
 
             Text countdown = CreateText(box, "CountdownText", "是否复活？5 秒后结算", 34);
-            countdown.rectTransform.anchoredPosition = new Vector2(0f, 155f);
-            countdown.rectTransform.sizeDelta = new Vector2(660f, 60f);
+            countdown.rectTransform.anchoredPosition = new Vector2(0f, 190f);
+            countdown.rectTransform.sizeDelta = new Vector2(680f, 60f);
 
-            Button watchAd = CreateButton(box, "WatchAdButton", "看广告复活", 180f, 28);
-            watchAd.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 30f);
+            Button watchAd = CreateMenuButton(box, "WatchAdButton", "看广告复活", new Vector2(420f, 84f), 32);
+            watchAd.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 60f);
 
-            Button useCoins = CreateButton(box, "UseCoinsButton", "金币复活 (50)", 180f, 26);
-            useCoins.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -150f);
+            Button useCoins = CreateMenuButton(box, "UseCoinsButton", "金币复活 (50)", new Vector2(420f, 84f), 32);
+            useCoins.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -80f);
 
-            Button giveUp = CreateButton(box, "GiveUpButton", "放弃", 140f, 30);
-            giveUp.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -280f);
+            Button giveUp = CreateMenuButton(box, "GiveUpButton", "放弃结算", new Vector2(300f, 78f), 30);
+            giveUp.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -220f);
 
             var panel = root.AddComponent<RevivePanel>();
             var so = new SerializedObject(panel);
@@ -741,28 +836,28 @@ namespace WatermelonEditor
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(DailyRewardPanelPrefabPath) != null) return;
 
-            GameObject root = CreateStretchPanel("DailyRewardPanel", 0.8f, true);
-            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(760f, 620f),
-                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+            GameObject root = CreateStretchPanel("DailyRewardPanel", 0.92f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(820f, 720f),
+                new Color(0.13f, 0.11f, 0.17f, 0.99f));
 
             Text title = CreateText(box, "TitleText", "每日奖励", 64);
-            title.rectTransform.anchoredPosition = new Vector2(0f, 240f);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 280f);
             title.rectTransform.sizeDelta = new Vector2(600f, 90f);
 
             Text day = CreateText(box, "DayText", "第 1 天奖励", 40);
-            day.rectTransform.anchoredPosition = new Vector2(0f, 120f);
-            day.rectTransform.sizeDelta = new Vector2(600f, 60f);
+            day.rectTransform.anchoredPosition = new Vector2(0f, 160f);
+            day.rectTransform.sizeDelta = new Vector2(640f, 60f);
 
             Text reward = CreateText(box, "RewardText", "+50 金币", 48);
-            reward.rectTransform.anchoredPosition = new Vector2(0f, 30f);
-            reward.rectTransform.sizeDelta = new Vector2(600f, 70f);
+            reward.rectTransform.anchoredPosition = new Vector2(0f, 70f);
+            reward.rectTransform.sizeDelta = new Vector2(640f, 70f);
             reward.color = new Color(1f, 0.88f, 0.4f, 1f);
 
-            Button claim = CreateButton(box, "ClaimButton", "领取", 180f, 32);
-            claim.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -110f);
+            Button claim = CreateMenuButton(box, "ClaimButton", "领取今日奖励", new Vector2(420f, 84f), 32);
+            claim.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -60f);
 
-            Button close = CreateButton(box, "CloseButton", "关闭", 140f, 30);
-            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -235f);
+            Button close = CreateMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 78f), 30);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -190f);
 
             var panel = root.AddComponent<DailyRewardPanel>();
             var so = new SerializedObject(panel);
@@ -779,16 +874,16 @@ namespace WatermelonEditor
         {
             if (AssetDatabase.LoadAssetAtPath<GameObject>(LeaderboardPanelPrefabPath) != null) return;
 
-            GameObject root = CreateStretchPanel("LeaderboardPanel", 0.8f, true);
+            GameObject root = CreateStretchPanel("LeaderboardPanel", 0.92f, true);
             RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(820f, 1000f),
-                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+                new Color(0.13f, 0.11f, 0.17f, 0.99f));
 
             Text entries = CreateText(box, "EntriesText", "本地排行榜 Top 10", 30);
             entries.alignment = TextAnchor.UpperLeft;
             entries.rectTransform.anchoredPosition = new Vector2(0f, 60f);
             entries.rectTransform.sizeDelta = new Vector2(740f, 780f);
 
-            Button close = CreateButton(box, "CloseButton", "关闭", 150f, 30);
+            Button close = CreateMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 78f), 30);
             close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -430f);
 
             var panel = root.AddComponent<LeaderboardPanel>();
@@ -808,6 +903,9 @@ namespace WatermelonEditor
             PatchPrefab(GameHudPanelPrefabPath, PatchGameHudPanelTexts);
             PatchPrefab(GameOverPanelPrefabPath, PatchGameOverPanelTexts);
             PatchPrefab(SettingsPanelPrefabPath, PatchSettingsPanelButtons);
+            PatchPrefab(RevivePanelPrefabPath, PatchRevivePanelLayout);
+            PatchPrefab(DailyRewardPanelPrefabPath, PatchDailyRewardPanelLayout);
+            PatchPrefab(LeaderboardPanelPrefabPath, PatchLeaderboardPanelLayout);
         }
 
         private static void PatchPrefab(string path, System.Action<GameObject> patch)
@@ -829,9 +927,80 @@ namespace WatermelonEditor
         private static void PatchHomePanelTexts(GameObject root)
         {
             ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "HighScoreText"));
-            EnsureButton(root.transform, "DailyRewardButton", "每日", 120f, new Vector2(-230f, -470f));
-            EnsureButton(root.transform, "LeaderboardButton", "排行", 120f, new Vector2(0f, -470f));
-            EnsureButton(root.transform, "RateButton", "评分", 120f, new Vector2(230f, -470f));
+            EnsureMenuButton(root.transform, "DailyRewardButton", "每日奖励", new Vector2(220f, 76f), new Vector2(-240f, -480f), 28);
+            EnsureMenuButton(root.transform, "LeaderboardButton", "排行榜", new Vector2(220f, 76f), new Vector2(0f, -480f), 28);
+            EnsureMenuButton(root.transform, "RateButton", "评分", new Vector2(220f, 76f), new Vector2(240f, -480f), 28);
+        }
+
+        private static void SetPanelDim(GameObject root, float alpha, Color boxColor)
+        {
+            Image dim = root.GetComponent<Image>();
+            if (dim != null) dim.color = new Color(0f, 0f, 0f, alpha);
+            Transform box = root.transform.Find("Container");
+            if (box != null)
+            {
+                Image boxImage = box.GetComponent<Image>();
+                if (boxImage != null) boxImage.color = boxColor;
+            }
+        }
+
+        private static void PatchRevivePanelLayout(GameObject root)
+        {
+            SetPanelDim(root, 0.92f, new Color(0.13f, 0.11f, 0.17f, 0.99f));
+            Transform box = root.transform.Find("Container");
+            if (box == null) return;
+
+            Text title = FindChildComponent<Text>(box, "TitleText");
+            if (title != null)
+            {
+                title.rectTransform.anchoredPosition = new Vector2(0f, 290f);
+                title.rectTransform.sizeDelta = new Vector2(600f, 90f);
+            }
+            Text countdown = FindChildComponent<Text>(box, "CountdownText");
+            if (countdown != null)
+            {
+                countdown.rectTransform.anchoredPosition = new Vector2(0f, 190f);
+                countdown.rectTransform.sizeDelta = new Vector2(680f, 60f);
+            }
+            EnsureMenuButton(box, "WatchAdButton", "看广告复活", new Vector2(420f, 84f), new Vector2(0f, 60f), 32);
+            EnsureMenuButton(box, "UseCoinsButton", "金币复活 (50)", new Vector2(420f, 84f), new Vector2(0f, -80f), 32);
+            EnsureMenuButton(box, "GiveUpButton", "放弃结算", new Vector2(300f, 78f), new Vector2(0f, -220f), 30);
+        }
+
+        private static void PatchDailyRewardPanelLayout(GameObject root)
+        {
+            SetPanelDim(root, 0.92f, new Color(0.13f, 0.11f, 0.17f, 0.99f));
+            Transform box = root.transform.Find("Container");
+            if (box == null) return;
+
+            Text title = FindChildComponent<Text>(box, "TitleText");
+            if (title != null)
+            {
+                title.rectTransform.anchoredPosition = new Vector2(0f, 280f);
+                title.rectTransform.sizeDelta = new Vector2(600f, 90f);
+            }
+            Text day = FindChildComponent<Text>(box, "DayText");
+            if (day != null)
+            {
+                day.rectTransform.anchoredPosition = new Vector2(0f, 160f);
+                day.rectTransform.sizeDelta = new Vector2(640f, 60f);
+            }
+            Text reward = FindChildComponent<Text>(box, "RewardText");
+            if (reward != null)
+            {
+                reward.rectTransform.anchoredPosition = new Vector2(0f, 70f);
+                reward.rectTransform.sizeDelta = new Vector2(640f, 70f);
+            }
+            EnsureMenuButton(box, "ClaimButton", "领取今日奖励", new Vector2(420f, 84f), new Vector2(0f, -60f), 32);
+            EnsureMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 78f), new Vector2(0f, -190f), 30);
+        }
+
+        private static void PatchLeaderboardPanelLayout(GameObject root)
+        {
+            SetPanelDim(root, 0.92f, new Color(0.13f, 0.11f, 0.17f, 0.99f));
+            Transform box = root.transform.Find("Container");
+            if (box == null) return;
+            EnsureMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 78f), new Vector2(0f, -430f), 30);
         }
 
         private static void PatchSettingsPanelButtons(GameObject root)
@@ -839,7 +1008,14 @@ namespace WatermelonEditor
             Transform container = root.transform.Find("Container");
             if (container == null) return;
 
-            Button removeAds = EnsureButton(container, "RemoveAdsButton", "去广告：关", 180f, new Vector2(0f, -195f));
+            Vector2 row = new Vector2(420f, 88f);
+            EnsureMenuButton(container, "SoundButton", "音效：开", row, new Vector2(0f, 300f), 32);
+            EnsureMenuButton(container, "MusicButton", "音乐：开", row, new Vector2(0f, 160f), 32);
+            EnsureMenuButton(container, "HapticsButton", "震动：开", row, new Vector2(0f, 20f), 32);
+            Button removeAds = EnsureMenuButton(container, "RemoveAdsButton", "去广告：关", row, new Vector2(0f, -120f), 32);
+            EnsureMenuButton(container, "ResetButton", "重置存档", row, new Vector2(0f, -260f), 32);
+            EnsureMenuButton(container, "CloseButton", "关闭", new Vector2(300f, 82f), new Vector2(0f, -430f), 32);
+
             SettingsPanel settings = root.GetComponent<SettingsPanel>();
             if (settings == null) return;
 
@@ -911,8 +1087,8 @@ namespace WatermelonEditor
                 new Vector2(0f, 178f), new Vector2(600f, 48f));
             ApplyScoreTextStyle(rank);
             rank.gameObject.SetActive(false);
-            EnsureButton(root.transform, "ShareButton", "分享", 130f, new Vector2(-120f, -650f));
-            EnsureButton(root.transform, "GameOverLeaderboardButton", "排行", 130f, new Vector2(120f, -650f));
+            EnsureMenuButton(root.transform, "ShareButton", "分享", new Vector2(220f, 76f), new Vector2(-140f, -650f), 28);
+            EnsureMenuButton(root.transform, "GameOverLeaderboardButton", "排行榜", new Vector2(220f, 76f), new Vector2(140f, -650f), 28);
         }
     }
 }
