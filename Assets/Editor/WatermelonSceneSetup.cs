@@ -313,8 +313,10 @@ namespace WatermelonEditor
             uiManager.startHighScoreText = FindComponent<Text>(homePanel, "HighScoreText");
             uiManager.scoreText = FindComponent<Text>(gameHudPanel, "ScoreText");
             uiManager.highScoreText = FindComponent<Text>(gameHudPanel, "HighScoreText");
+            uiManager.coinsText = FindComponent<Text>(gameHudPanel, "CoinsText");
             uiManager.nextFruitImage = FindComponent<Image>(gameHudPanel, "NextFruitPreview");
             uiManager.finalScoreText = FindComponent<Text>(gameOverPanel, "FinalScoreText");
+            uiManager.runCoinsText = FindComponent<Text>(gameOverPanel, "RunCoinsText");
             uiManager.newRecordText = FindComponent<Text>(gameOverPanel, "NewRecordText");
 
             uiManager.homeSettingsButton = FindComponent<Button>(homePanel, "SettingsButton");
@@ -334,7 +336,8 @@ namespace WatermelonEditor
             if (uiManager.startHighScoreText == null || uiManager.scoreText == null ||
                 uiManager.startTitleText == null || uiManager.finalScoreText == null ||
                 uiManager.newRecordText == null || uiManager.nextFruitImage == null ||
-                uiManager.highScoreText == null)
+                uiManager.highScoreText == null || uiManager.coinsText == null ||
+                uiManager.runCoinsText == null)
             {
                 Debug.LogError("[WatermelonSceneSetup] 有面板文本/图片引用未找到，请检查面板 Prefab 内的子物体命名");
             }

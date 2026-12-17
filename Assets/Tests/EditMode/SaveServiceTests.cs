@@ -56,6 +56,8 @@ namespace Watermelon.Tests
 
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
             Assert.AreEqual(0, service.Profile.highScore);
+            Assert.AreEqual(0, service.Profile.coins);
+            Assert.AreEqual(0, service.Profile.totalCoinsEarned);
             Assert.IsTrue(service.Profile.soundOn);
             Assert.IsTrue(service.Profile.musicOn);
             Assert.IsTrue(service.Profile.hapticsOn);
@@ -108,6 +110,7 @@ namespace Watermelon.Tests
             service.SetHapticsEnabled(false);
             service.SetTutorialSeen(true);
             service.SetHighScoreIfGreater(250);
+            service.AddCoins(30);
 
             var reloaded = LoadNew(store);
 
@@ -116,6 +119,8 @@ namespace Watermelon.Tests
             Assert.IsFalse(reloaded.Profile.hapticsOn);
             Assert.IsTrue(reloaded.Profile.tutorialSeen);
             Assert.AreEqual(250, reloaded.Profile.highScore);
+            Assert.AreEqual(30, reloaded.Profile.coins);
+            Assert.AreEqual(30, reloaded.Profile.totalCoinsEarned);
         }
 
         [Test]
@@ -144,7 +149,7 @@ namespace Watermelon.Tests
             Assert.IsTrue(service.Profile.soundOn);
             Assert.AreEqual("{broken json", store.Backup);
             Assert.AreEqual(1, store.BackupWriteCount);
-            StringAssert.Contains("\"version\":1", store.ProfileJson);
+            StringAssert.Contains("\"version\":2", store.ProfileJson);
 
             // 修正后再次加载应正常读出默认档，不再产生新的坏档备份
             var reloaded = LoadNew(store);
@@ -162,7 +167,7 @@ namespace Watermelon.Tests
             Assert.AreEqual(0, service.Profile.highScore);
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
             Assert.AreEqual("{\"version\":99,\"highScore\":888}", store.Backup);
-            StringAssert.Contains("\"version\":1", store.ProfileJson);
+            StringAssert.Contains("\"version\":2", store.ProfileJson);
         }
 
         [Test]
@@ -183,7 +188,7 @@ namespace Watermelon.Tests
         }
 
         [Test]
-        public void Load_UnversionedJson_TreatedAsV1_AndUpgradedVersionPersisted()
+        public void Load_UnversionedJson_TreatedAsV1_ThenUpgradedToCurrentVersion()
         {
             var store = new InMemorySaveStorage { ProfileJson = "{\"highScore\":42}" };
 
@@ -191,7 +196,7 @@ namespace Watermelon.Tests
 
             Assert.AreEqual(42, service.Profile.highScore);
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
-            StringAssert.Contains("\"version\":1", store.ProfileJson);
+            StringAssert.Contains("\"version\":2", store.ProfileJson);
         }
 
         [Test]
@@ -204,10 +209,13 @@ namespace Watermelon.Tests
             service.SetHapticsEnabled(false);
             service.SetTutorialSeen(true);
             service.SetHighScoreIfGreater(300);
+            service.AddCoins(50);
 
             service.ResetAll();
 
             Assert.AreEqual(0, service.Profile.highScore);
+            Assert.AreEqual(0, service.Profile.coins);
+            Assert.AreEqual(0, service.Profile.totalCoinsEarned);
             Assert.IsTrue(service.Profile.soundOn);
             Assert.IsTrue(service.Profile.musicOn);
             Assert.IsTrue(service.Profile.hapticsOn);
@@ -215,6 +223,7 @@ namespace Watermelon.Tests
 
             var reloaded = LoadNew(store);
             Assert.AreEqual(0, reloaded.Profile.highScore);
+            Assert.AreEqual(0, reloaded.Profile.coins);
             Assert.IsFalse(reloaded.Profile.tutorialSeen);
         }
 

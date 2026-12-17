@@ -6,8 +6,9 @@
 //   - Assets/Prefab/Effects/MergeParticle.prefab   粒子系统（Burst 16 颗，暖色，生命 0.25~0.45s）
 //   - Assets/Prefab/UI/ScorePopup.prefab           飘分文本（Text + Shadow + ScorePopup）
 //   - Assets/Prefab/UI/HomePanel.prefab            开始面板（西瓜图标/标题/最高分/开始/设置）
-//   - Assets/Prefab/UI/GameHudPanel.prefab         对局 HUD（分数/最高分/下一个预览）
-//   - Assets/Prefab/UI/GameOverPanel.prefab        结算面板（最终分数/新纪录/重新开始/设置）
+//   - Assets/Prefab/UI/GameHudPanel.prefab         对局 HUD（分数/最高分/金币/下一个预览）
+//   - Assets/Prefab/UI/GameOverPanel.prefab        结算面板（最终分数/本局金币/新纪录/重新开始/设置）
+// 分数类文字统一用深棕字 + 浅奶油描边（ApplyScoreTextStyle），避免浅色背景上白字看不清
 //   - Assets/Prefab/UI/SettingsPanel.prefab        设置面板（音效/音乐/震动开关、重置存档、关闭）
 //   - Assets/Prefab/UI/TutorialPanel.prefab        首局教程提示（知道了，开始游戏）
 // ============================================================
@@ -35,6 +36,10 @@ namespace WatermelonEditor
         private const string ButtonTextureName = "a7de1099-ffab-450b-8db5-54b51514fd54.png";
         private const string WatermelonTextureName = "5035266c-8df3-4236-8d82-a375e97a0d9c.png";
 
+        // 分数类文字样式：浅色背景上用深棕字 + 奶油描边，保证可读性
+        private static readonly Color ScoreTextColor = new Color(0.16f, 0.10f, 0.06f, 1f);
+        private static readonly Color ScoreOutlineColor = new Color(1f, 0.96f, 0.82f, 0.95f);
+
         [MenuItem("Watermelon/Setup Assets", false, 1)]
         public static void SetupAssetsMenu()
         {
@@ -58,6 +63,9 @@ namespace WatermelonEditor
             EnsureGameOverPanelPrefab();
             EnsureSettingsPanelPrefab();
             EnsureTutorialPanelPrefab();
+
+            // 已存在的 Prefab 不会被上面的 Ensure* 重建，这里按名字打补丁（保留 GUID 与场景实例连接）
+            PatchExistingPanelPrefabs();
 
             AssetDatabase.SaveAssets();
         }
@@ -144,6 +152,35 @@ namespace WatermelonEditor
             shadow.effectDistance = new Vector2(2f, -2f);
 
             return text;
+        }
+
+        /// <summary>分数类文字统一样式：深棕字 + 浅奶油描边，移除旧阴影避免发糊。</summary>
+        private static void ApplyScoreTextStyle(Text text)
+        {
+            if (text == null) return;
+
+            text.color = ScoreTextColor;
+            Shadow shadow = text.GetComponent<Shadow>();
+            if (shadow != null)
+            {
+                Object.DestroyImmediate(shadow);
+            }
+
+            Outline outline = text.GetComponent<Outline>();
+            if (outline == null)
+            {
+                outline = text.gameObject.AddComponent<Outline>();
+            }
+            outline.effectColor = ScoreOutlineColor;
+            outline.effectDistance = new Vector2(2f, -2f);
+            outline.useGraphicAlpha = true;
+        }
+
+        /// <summary>在 Prefab 的直接子节点中按名字找组件，供已存在 Prefab 的补丁使用。</summary>
+        private static T FindChildComponent<T>(Transform parent, string name) where T : Component
+        {
+            Transform child = parent != null ? parent.Find(name) : null;
+            return child != null ? child.GetComponent<T>() : null;
         }
 
         private static Button CreateButton(Transform parent, string name, string label, float size = 180f, int fontSize = 34)
@@ -358,6 +395,7 @@ namespace WatermelonEditor
             Text highScore = CreateText(root.transform, "HighScoreText", "最高分: 0", 48);
             highScore.rectTransform.anchoredPosition = new Vector2(0f, 200f);
             highScore.rectTransform.sizeDelta = new Vector2(500f, 80f);
+            ApplyScoreTextStyle(highScore);
 
             Button startButton = CreateButton(root.transform, "StartButton", "开始游戏", 180f, 34);
             startButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -80f);
@@ -389,7 +427,7 @@ namespace WatermelonEditor
             hudBtnRt.anchoredPosition = new Vector2(40f, -40f);
             hudBtnRt.sizeDelta = new Vector2(140f, 140f);
 
-            // ── 右上角信息区（全部右对齐，自上而下：分数 / 最高分 / 下一个标签+预览）──
+            // ── 右上角信息区（全部右对齐，自上而下：分数 / 最高分 / 金币 / 下一个标签+预览）──
 
             // 1) 当前分数
             Text score = CreateText(root.transform, "ScoreText", "分数: 0", 56);
@@ -399,6 +437,7 @@ namespace WatermelonEditor
             score.rectTransform.pivot = new Vector2(1f, 1f);
             score.rectTransform.anchoredPosition = new Vector2(-44f, -34f);
             score.rectTransform.sizeDelta = new Vector2(440f, 76f);
+            ApplyScoreTextStyle(score);
 
             // 2) 最高分
             Text highScore = CreateText(root.transform, "HighScoreText", "最高分: 0", 36);
@@ -408,24 +447,36 @@ namespace WatermelonEditor
             highScore.rectTransform.pivot = new Vector2(1f, 1f);
             highScore.rectTransform.anchoredPosition = new Vector2(-44f, -112f);
             highScore.rectTransform.sizeDelta = new Vector2(440f, 48f);
+            ApplyScoreTextStyle(highScore);
 
-            // 3) “下一个”标签（与预览图同一行，位于预览图左侧）
+            // 3) 金币（存档中的总币）
+            Text coins = CreateText(root.transform, "CoinsText", "金币: 0", 36);
+            coins.alignment = TextAnchor.MiddleRight;
+            coins.rectTransform.anchorMin = new Vector2(1f, 1f);
+            coins.rectTransform.anchorMax = new Vector2(1f, 1f);
+            coins.rectTransform.pivot = new Vector2(1f, 1f);
+            coins.rectTransform.anchoredPosition = new Vector2(-44f, -164f);
+            coins.rectTransform.sizeDelta = new Vector2(440f, 48f);
+            ApplyScoreTextStyle(coins);
+
+            // 4) “下一个”标签（与预览图同一行，位于预览图左侧）
             Text previewLabel = CreateText(root.transform, "NextLabel", "下一个", 32);
             previewLabel.alignment = TextAnchor.MiddleRight;
             previewLabel.rectTransform.anchorMin = new Vector2(1f, 1f);
             previewLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             previewLabel.rectTransform.pivot = new Vector2(1f, 1f);
-            previewLabel.rectTransform.anchoredPosition = new Vector2(-154f, -190f);
+            previewLabel.rectTransform.anchoredPosition = new Vector2(-154f, -232f);
             previewLabel.rectTransform.sizeDelta = new Vector2(120f, 48f);
+            ApplyScoreTextStyle(previewLabel);
 
-            // 4) 下一个水果预览图（固定 100×100 框，preserveAspect 自适应，锚点/轴心右上）
+            // 5) 下一个水果预览图（固定 100×100 框，preserveAspect 自适应，锚点/轴心右上）
             GameObject previewObj = new GameObject("NextFruitPreview", typeof(RectTransform), typeof(Image));
             previewObj.transform.SetParent(root.transform, false);
             RectTransform previewRt = previewObj.GetComponent<RectTransform>();
             previewRt.anchorMin = new Vector2(1f, 1f);
             previewRt.anchorMax = new Vector2(1f, 1f);
             previewRt.pivot = new Vector2(1f, 1f);
-            previewRt.anchoredPosition = new Vector2(-44f, -172f);
+            previewRt.anchoredPosition = new Vector2(-44f, -214f);
             previewRt.sizeDelta = new Vector2(100f, 100f);
             Image previewImage = previewObj.GetComponent<Image>();
             previewImage.preserveAspect = true;
@@ -450,11 +501,18 @@ namespace WatermelonEditor
             Text finalScore = CreateText(root.transform, "FinalScoreText", "最终分数: 0", 60);
             finalScore.rectTransform.anchoredPosition = new Vector2(0f, 100f);
             finalScore.rectTransform.sizeDelta = new Vector2(600f, 100f);
+            ApplyScoreTextStyle(finalScore);
+
+            // 本局金币：位于最终分数与新纪录之间
+            Text runCoins = CreateText(root.transform, "RunCoinsText", "本局金币: 0", 36);
+            runCoins.rectTransform.anchoredPosition = new Vector2(0f, 20f);
+            runCoins.rectTransform.sizeDelta = new Vector2(600f, 48f);
+            ApplyScoreTextStyle(runCoins);
 
             Text newRecord = CreateText(root.transform, "NewRecordText", "新纪录!", 60);
-            newRecord.rectTransform.anchoredPosition = new Vector2(0f, -50f);
+            newRecord.rectTransform.anchoredPosition = new Vector2(0f, -80f);
             newRecord.rectTransform.sizeDelta = new Vector2(400f, 100f);
-            newRecord.color = Color.yellow;
+            ApplyScoreTextStyle(newRecord);
             newRecord.gameObject.SetActive(false);
 
             Button restartButton = CreateButton(root.transform, "RestartButton", "重新开始", 180f, 32);
@@ -553,6 +611,94 @@ namespace WatermelonEditor
             }
 
             SavePrefab(root, TutorialPanelPrefabPath);
+        }
+
+        // ==================== 已存在 Prefab 的补丁（保留 GUID 与场景实例连接） ====================
+
+        private static void PatchExistingPanelPrefabs()
+        {
+            PatchPrefab(HomePanelPrefabPath, PatchHomePanelTexts);
+            PatchPrefab(GameHudPanelPrefabPath, PatchGameHudPanelTexts);
+            PatchPrefab(GameOverPanelPrefabPath, PatchGameOverPanelTexts);
+        }
+
+        private static void PatchPrefab(string path, System.Action<GameObject> patch)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) return;
+
+            GameObject contents = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                patch(contents);
+                PrefabUtility.SaveAsPrefabAsset(contents, path);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+        }
+
+        private static void PatchHomePanelTexts(GameObject root)
+        {
+            ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "HighScoreText"));
+        }
+
+        private static void PatchGameHudPanelTexts(GameObject root)
+        {
+            ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "ScoreText"));
+            ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "HighScoreText"));
+
+            Text previewLabel = FindChildComponent<Text>(root.transform, "NextLabel");
+            if (previewLabel != null)
+            {
+                previewLabel.rectTransform.anchoredPosition = new Vector2(-154f, -232f);
+            }
+            ApplyScoreTextStyle(previewLabel);
+
+            Transform preview = root.transform.Find("NextFruitPreview");
+            if (preview != null)
+            {
+                RectTransform previewRt = preview.GetComponent<RectTransform>();
+                if (previewRt != null)
+                {
+                    previewRt.anchoredPosition = new Vector2(-44f, -214f);
+                }
+            }
+
+            Text coins = FindChildComponent<Text>(root.transform, "CoinsText");
+            if (coins == null)
+            {
+                coins = CreateText(root.transform, "CoinsText", "金币: 0", 36);
+            }
+            coins.alignment = TextAnchor.MiddleRight;
+            RectTransform coinsRt = coins.rectTransform;
+            coinsRt.anchorMin = new Vector2(1f, 1f);
+            coinsRt.anchorMax = new Vector2(1f, 1f);
+            coinsRt.pivot = new Vector2(1f, 1f);
+            coinsRt.anchoredPosition = new Vector2(-44f, -164f);
+            coinsRt.sizeDelta = new Vector2(440f, 48f);
+            ApplyScoreTextStyle(coins);
+        }
+
+        private static void PatchGameOverPanelTexts(GameObject root)
+        {
+            ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "FinalScoreText"));
+
+            Text newRecord = FindChildComponent<Text>(root.transform, "NewRecordText");
+            if (newRecord != null)
+            {
+                newRecord.rectTransform.anchoredPosition = new Vector2(0f, -80f);
+            }
+            ApplyScoreTextStyle(newRecord);
+
+            Text runCoins = FindChildComponent<Text>(root.transform, "RunCoinsText");
+            if (runCoins == null)
+            {
+                runCoins = CreateText(root.transform, "RunCoinsText", "本局金币: 0", 36);
+            }
+            runCoins.rectTransform.anchoredPosition = new Vector2(0f, 20f);
+            runCoins.rectTransform.sizeDelta = new Vector2(600f, 48f);
+            ApplyScoreTextStyle(runCoins);
         }
     }
 }

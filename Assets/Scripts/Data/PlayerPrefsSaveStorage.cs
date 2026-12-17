@@ -5,7 +5,7 @@ namespace Watermelon.Data
     /// <summary>
     /// 基于 PlayerPrefs 的存档存储实现。
     /// 键位约定：
-    ///   Watermelon.Profile.v1          —— 新存档（JSON 字符串）
+    ///   Watermelon.Profile.v1          —— 新存档（JSON 字符串；键名是历史遗留，JSON 内 version 当前为 2）
     ///   Watermelon.Profile.CorruptBackup —— 坏档备份（原始字符串，仅容错时写入）
     ///   WatermelonHighScore            —— 旧版最高分键（只读迁移来源，不删除、不修改）
     /// </summary>

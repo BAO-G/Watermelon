@@ -7,6 +7,7 @@ namespace Watermelon.Data
     /// 存档服务（纯 C#，不依赖场景，可单元测试）：
     ///   - Load() 启动时加载一次：空档给默认值、坏档备份并回退默认、高版本拒绝并备份；
     ///   - 首次使用新存档键且旧键 WatermelonHighScore 有值时，把旧最高分迁入；
+    ///   - v1 → v2 迁移时补上金币字段（键名不变，只提升 JSON 内 version）；
     ///   - 所有修改通过 setter 立即写盘，并触发 OnProfileChanged；
     ///   - 旧键只读不删，避免迁移过程不可逆。
     /// </summary>
@@ -80,7 +81,7 @@ namespace Watermelon.Data
                 return;
             }
 
-            // 3) 兼容早期/无版本字段数据：版本缺省按 v1 处理；最高分不允许为负
+            // 3) 兼容早期/无版本字段数据：版本缺省按 v1 处理；数值字段不允许为负
             if (parsed.version < 1)
             {
                 parsed.version = 1;
@@ -88,6 +89,19 @@ namespace Watermelon.Data
             if (parsed.highScore < 0)
             {
                 parsed.highScore = 0;
+            }
+            if (parsed.coins < 0)
+            {
+                parsed.coins = 0;
+            }
+            if (parsed.totalCoinsEarned < 0)
+            {
+                parsed.totalCoinsEarned = 0;
+            }
+            // 累计获得不应少于当前余额（坏档/手改存档的兜底）
+            if (parsed.totalCoinsEarned < parsed.coins)
+            {
+                parsed.totalCoinsEarned = parsed.coins;
             }
 
             Profile = parsed;
@@ -112,6 +126,61 @@ namespace Watermelon.Data
             PersistAndNotify();
             return true;
         }
+
+        /// <summary>增加金币并立即保存；返回实际入账数量（余额溢出时会被截断）。</summary>
+        public int AddCoins(int amount)
+        {
+            if (amount <= 0)
+            {
+                return 0;
+            }
+
+            int room = int.MaxValue - Profile.coins;
+            int added = Math.Min(amount, room);
+            if (added <= 0)
+            {
+                return 0;
+            }
+
+            Profile.coins += added;
+            int earnedRoom = int.MaxValue - Profile.totalCoinsEarned;
+            Profile.totalCoinsEarned += Math.Min(added, earnedRoom);
+            PersistAndNotify();
+            return added;
+        }
+
+        /// <summary>尝试花费金币；余额不足或金额非法时返回 false 且不写盘。</summary>
+        public bool TrySpendCoins(int cost)
+        {
+            if (cost <= 0 || Profile.coins < cost)
+            {
+                return false;
+            }
+
+            Profile.coins -= cost;
+            PersistAndNotify();
+            return true;
+        }
+
+        /// <summary>直接设置余额（用于迁移/测试）；会保证累计获得不少于余额。</summary>
+        public void SetCoins(int coins)
+        {
+            int value = Math.Max(0, coins);
+            if (Profile.coins == value)
+            {
+                return;
+            }
+
+            Profile.coins = value;
+            if (Profile.totalCoinsEarned < value)
+            {
+                Profile.totalCoinsEarned = value;
+            }
+            PersistAndNotify();
+        }
+
+        /// <summary>获取当前金币余额的只读快照访问（修改请走 AddCoins/TrySpendCoins/SetCoins）。</summary>
+        public int Coins => Profile.coins;
 
         public void SetSoundEnabled(bool enabled)
         {

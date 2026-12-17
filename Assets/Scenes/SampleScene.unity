@@ -283,6 +283,17 @@ Transform:
   - {fileID: 301741266}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &245789475 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8172521199826446513, guid: 57cebca928f749748bcc081b849a7f92, type: 3}
+  m_PrefabInstance: {fileID: 1936312249}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1 &301741265
 GameObject:
   m_ObjectHideFlags: 0
@@ -890,6 +901,17 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 6671214354422327968, guid: 35f960eac86f9114998ecb90174730f6, type: 3}
   m_PrefabInstance: {fileID: 771699363}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &942743409 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6099376513889692178, guid: 35f960eac86f9114998ecb90174730f6, type: 3}
+  m_PrefabInstance: {fileID: 771699363}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1 &1176627292
 GameObject:
   m_ObjectHideFlags: 0
@@ -1244,6 +1266,7 @@ MonoBehaviour:
   ftuirTransform: {fileID: 2067042450}
   spawnDelay: 0.6
   maxSpawnableIndex: 3
+  scorePerCoin: 10
   leftBound: -3.3
   rightBound: 3.3
   deathLineY: 3.5
@@ -1361,6 +1384,8 @@ MonoBehaviour:
   tutorialDismissButton: {fileID: 306884882}
   scoreText: {fileID: 771699367}
   highScoreText: {fileID: 771699366}
+  coinsText: {fileID: 942743409}
+  runCoinsText: {fileID: 245789475}
   startTitleText: {fileID: 1533780455}
   startHighScoreText: {fileID: 1533780453}
   finalScoreText: {fileID: 1936312252}

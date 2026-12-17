@@ -47,6 +47,12 @@ public class GameManager : MonoBehaviour
     // 随机生成的水果索引上限：Random.Range(0, min(maxSpawnableIndex, fruits.Length))
     [SerializeField] private int maxSpawnableIndex = 3;
 
+    // 金币经济：每 scorePerCoin 分入账 1 金币（当前合并得分均为 10 的倍数）
+    [Header("金币经济")]
+    [SerializeField]
+    [Tooltip("每多少分获得 1 金币")]
+    private int scorePerCoin = 10;
+
     // 水果拖拽/掉落的水平边界（x 轴）
     [Header("边界设置")]
     [SerializeField] private float leftBound = -3.3f;
@@ -79,6 +85,8 @@ public class GameManager : MonoBehaviour
     public GameState CurrentState { get; private set; } = GameState.Ready;
     public int CurrentScore { get; private set; }
     public int HighScore { get; private set; }
+    /// <summary>本局获得的金币（结算展示用；重开清零，不影响存档总币）。</summary>
+    public int CurrentRunCoins { get; private set; }
     public int NextFruitIndex { get; private set; }
 
     public float LeftBound => leftBound;
@@ -280,6 +288,7 @@ public class GameManager : MonoBehaviour
         // 进入对局并重置本局数据
         CurrentState = GameState.InProgress;
         CurrentScore = 0;
+        CurrentRunCoins = 0;
         currentFruit = null;
         StopSpawnCoroutine();
 
@@ -301,6 +310,7 @@ public class GameManager : MonoBehaviour
         // 重置状态、分数、当前水果引用与生成协程，再抽下一个水果并回到首页
         CurrentState = GameState.Ready;
         CurrentScore = 0;
+        CurrentRunCoins = 0;
         currentFruit = null;
         StopSpawnCoroutine();
         PrepareNextFruit();
@@ -547,6 +557,7 @@ public class GameManager : MonoBehaviour
     }
 
     // 加分；若刷新历史最高分则由 SaveService 立即持久化（并触发 HandleProfileChanged），随后刷新 UI
+    // 同时按 scorePerCoin 产币并累计到本局金币（总币由 SaveService 持久化）
     private void AddScore(int score)
     {
         CurrentScore += score;
@@ -554,6 +565,15 @@ public class GameManager : MonoBehaviour
         {
             HighScore = Save.Profile.highScore;
         }
+
+        int perCoin = Mathf.Max(1, scorePerCoin);
+        int earned = score / perCoin;
+        if (earned > 0)
+        {
+            int added = Save.AddCoins(earned);
+            CurrentRunCoins += added;
+        }
+
         UpdateUI();
     }
 
@@ -575,8 +595,8 @@ public class GameManager : MonoBehaviour
         // 先切到结算状态，停止生成调度
         CurrentState = GameState.GameOver;
         StopSpawnCoroutine();
-        // 结算面板根据 finalScore >= highScore 判断是否高亮“新纪录”
-        uiManager?.ShowGameOverPanel(CurrentScore, HighScore);
+        // 结算面板根据 finalScore >= highScore 判断是否高亮“新纪录”，同时展示本局金币
+        uiManager?.ShowGameOverPanel(CurrentScore, HighScore, CurrentRunCoins);
         // 结束音效与震动（显式引用，无资源/未开开关时静默）
         audioManager?.PlayGameOverSound();
         vibrationManager?.VibrateGameOver();

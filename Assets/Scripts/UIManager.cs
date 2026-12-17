@@ -32,6 +32,10 @@ public class UIManager : MonoBehaviour
     [Header("文本")]
     public Text scoreText;
     public Text highScoreText;
+    /// <summary>对局 HUD 的总金币文本（来自存档）。</summary>
+    public Text coinsText;
+    /// <summary>结算面板的本局金币文本。</summary>
+    public Text runCoinsText;
     public Text startTitleText;
     public Text startHighScoreText;
     public Text finalScoreText;
@@ -60,10 +64,17 @@ public class UIManager : MonoBehaviour
     private bool settingsPausedTime;
     // 上一次显示的最高分：用于判断本次是否真正刷新纪录（避免每次加分都播放破纪录动画导致文字越弹越大）
     private int lastDisplayedHighScore = -1;
+    // 分数类文字的基准色：从 Prefab 上的初始颜色缓存，动画结束回到它而不是写死白色
+    private Color scoreBaseColor = Color.white;
+    private Color highScoreBaseColor = Color.white;
 
     // Awake：为三个面板补齐 CanvasGroup，并绑定设置/教程按钮、确保教程初始隐藏
     private void Awake()
     {
+        // 先缓存分数类文字的初始颜色，后续 DOTween 动画以它为基准恢复
+        if (scoreText != null) scoreBaseColor = scoreText.color;
+        if (highScoreText != null) highScoreBaseColor = highScoreText.color;
+
         EnsureCanvasGroup(ref startCanvasGroup, startPanel);
         EnsureCanvasGroup(ref gameCanvasGroup, gamePanel);
         EnsureCanvasGroup(ref gameOverCanvasGroup, gameOverPanel);
@@ -93,13 +104,15 @@ public class UIManager : MonoBehaviour
         {
             saveService.OnProfileChanged += HandleProfileChanged;
             UpdateStartHighScore(saveService.Profile.highScore);
+            UpdateCoins(saveService.Profile.coins);
         }
     }
 
-    // 存档变化（设置开关/重置/最高分刷新）：同步首页最高分文本
+    // 存档变化（设置开关/重置/最高分/金币刷新）：同步首页最高分与 HUD 总币
     private void HandleProfileChanged(PlayerProfile profile)
     {
         UpdateStartHighScore(profile.highScore);
+        UpdateCoins(profile.coins);
     }
 
     // 首页 / 结算 / 对局 HUD 的“设置”按钮：打开设置面板（面板内部自行刷新开关状态）
@@ -185,12 +198,16 @@ public class UIManager : MonoBehaviour
         TransitionTo(gamePanel, gameCanvasGroup, false);
     }
 
-    /// <summary>显示结算面板：填充最终分数、按条件显示“新纪录!”并弹入。</summary>
-    public void ShowGameOverPanel(int finalScore, int highScore)
+    /// <summary>显示结算面板：填充最终分数、本局金币、按条件显示“新纪录!”并弹入。</summary>
+    public void ShowGameOverPanel(int finalScore, int highScore, int runCoins = 0)
     {
         // 填充最终分数文本
         if (finalScoreText != null)
             finalScoreText.text = "最终分数: " + finalScore;
+
+        // 填充本局金币文本
+        if (runCoinsText != null)
+            runCoinsText.text = "本局金币: " + runCoins;
 
         // 新纪录判定：finalScore >= highScore 且分数 > 0（注意：此处 highScore 可能是刚被本局刷新后的值）
         if (newRecordText != null)
@@ -320,7 +337,7 @@ public class UIManager : MonoBehaviour
             scoreText.text = "分数: " + score;
             DOTween.Kill(scoreText);
             scoreText.transform.DOKill();
-            scoreText.color = Color.white;
+            scoreText.color = scoreBaseColor;
             scoreText.transform.localScale = Vector3.one;
             scoreText.transform.DOPunchScale(Vector3.one * scorePunchScale, 0.3f, 6);
             scoreText.DOColor(new Color(1f, 0.85f, 0.3f), 0.15f)
@@ -328,7 +345,7 @@ public class UIManager : MonoBehaviour
                 {
                     if (scoreText != null)
                     {
-                        scoreText.DOColor(Color.white, 0.25f);
+                        scoreText.DOColor(scoreBaseColor, 0.25f);
                     }
                 });
         }
@@ -342,6 +359,15 @@ public class UIManager : MonoBehaviour
         if (isNewHighScore)
         {
             PlayHighScoreBreak();
+        }
+    }
+
+    /// <summary>刷新 HUD 总金币文本（来自存档的累计余额）。</summary>
+    public void UpdateCoins(int coins)
+    {
+        if (coinsText != null)
+        {
+            coinsText.text = "金币: " + coins;
         }
     }
 
@@ -432,7 +458,7 @@ public class UIManager : MonoBehaviour
         // 连续的 DOPunchScale 会在未归零的缩放上继续累加，导致最高分文字越变越大。
         DOTween.Kill(highScoreText);
         highScoreText.transform.DOKill();
-        highScoreText.color = Color.white;
+        highScoreText.color = highScoreBaseColor;
         highScoreText.transform.localScale = Vector3.one;
 
         highScoreText.transform.DOPunchScale(Vector3.one * 0.12f, 0.35f, 8);
@@ -441,7 +467,7 @@ public class UIManager : MonoBehaviour
             {
                 if (highScoreText != null)
                 {
-                    highScoreText.DOColor(Color.white, 0.25f);
+                    highScoreText.DOColor(highScoreBaseColor, 0.25f);
                 }
             });
     }
