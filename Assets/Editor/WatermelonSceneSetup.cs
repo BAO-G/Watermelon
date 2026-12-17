@@ -60,8 +60,9 @@ namespace WatermelonEditor
             GameObject revivePanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.RevivePanelPrefabPath, "RevivePanel");
             GameObject dailyRewardPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.DailyRewardPanelPrefabPath, "DailyRewardPanel");
             GameObject leaderboardPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.LeaderboardPanelPrefabPath, "LeaderboardPanel");
+            GameObject adTestPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.AdTestPanelPrefabPath, "AdTestPanel");
 
-            // 固定渲染顺序：主面板 → 设置 → 教程 → 复活/每日/排行
+            // 固定渲染顺序：主面板 → 设置 → 教程 → 复活/每日/排行 → 广告测试
             SetOrder(homePanel, 0);
             SetOrder(gameHudPanel, 1);
             SetOrder(gameOverPanel, 2);
@@ -70,6 +71,7 @@ namespace WatermelonEditor
             SetOrder(revivePanel, 5);
             SetOrder(dailyRewardPanel, 6);
             SetOrder(leaderboardPanel, 7);
+            SetOrder(adTestPanel, 8);
 
             // 初始显示状态：只显示开始面板；其余面板、设置、教程默认隐藏，由 UIManager 在运行时切换
             if (homePanel != null) homePanel.SetActive(true);
@@ -80,13 +82,17 @@ namespace WatermelonEditor
             if (revivePanel != null) revivePanel.SetActive(false);
             if (dailyRewardPanel != null) dailyRewardPanel.SetActive(false);
             if (leaderboardPanel != null) leaderboardPanel.SetActive(false);
+            if (adTestPanel != null) adTestPanel.SetActive(false);
 
             // 7) 回填 UIManager / GameManager 引用
             SetupUiReferences(gameManager, uiManager, homePanel, gameHudPanel, gameOverPanel, settingsPanel, tutorialPanel,
-                revivePanel, dailyRewardPanel, leaderboardPanel);
+                revivePanel, dailyRewardPanel, leaderboardPanel, adTestPanel);
 
             // 8) 显式接线：管理器引用、死亡线组件、对象池根节点、粒子/飘分 Prefab
             WireManagers(gameManager, uiManager, canvas);
+
+            // 9) 背景三件套按相机可视范围拟合（修复不同宽高比下边缘露出清屏色）
+            EnsureSceneBackgroundFitter(managersObj);
 
             // 隐藏旧版遗留的 Button 物体
             DisableOldButton(canvas.transform);
@@ -102,6 +108,11 @@ namespace WatermelonEditor
 
         // 项目自带贴图所在目录（背景图按文件名 GUID 通过 AssetDatabase 加载）
         private const string TextureFolder = "Assets/Texture/";
+
+        // 背景三件套的物体名（BackGround/Botton 为美术命名；死亡线横条沿用了贴图 GUID 命名）
+        private const string BackgroundObjectName = "BackGround";
+        private const string BottomGroundObjectName = "Botton";
+        private const string DeathLineBarObjectName = "ebdc0e91-9eb2-40b6-8211-5061a73bb542";
 
         /// <summary>确保存在 Canvas：ScreenSpaceOverlay、CanvasScaler 1080x1920 宽度适配、全屏背景；没有则新建。</summary>
         private static Canvas EnsureCanvas()
@@ -317,7 +328,8 @@ namespace WatermelonEditor
         private static void SetupUiReferences(GameManager gameManager, UIManager uiManager,
             GameObject homePanel, GameObject gameHudPanel, GameObject gameOverPanel,
             GameObject settingsPanel, GameObject tutorialPanel,
-            GameObject revivePanel, GameObject dailyRewardPanel, GameObject leaderboardPanel)
+            GameObject revivePanel, GameObject dailyRewardPanel, GameObject leaderboardPanel,
+            GameObject adTestPanel)
         {
             uiManager.startPanel = homePanel;
             uiManager.gamePanel = gameHudPanel;
@@ -379,6 +391,28 @@ namespace WatermelonEditor
             if (gameManager.startButton == null || gameManager.restartButton == null)
             {
                 Debug.LogError("[WatermelonSceneSetup] 开始/重新开始按钮引用未找到，请检查面板 Prefab 内的子物体命名");
+            }
+
+            // —— SettingsPanel ↔ AdTestPanel 跨面板引用（面板是不同 Prefab 实例，只能在场景层接线） ——
+            SettingsPanel settings = uiManager.settingsPanel;
+            AdTestPanel adTest = adTestPanel != null ? adTestPanel.GetComponent<AdTestPanel>() : null;
+            if (settings != null)
+            {
+                SerializedObject settingsSo = new SerializedObject(settings);
+                SetObjectReference(settingsSo, "adTestPanel", adTest);
+                settingsSo.ApplyModifiedProperties();
+                EditorUtility.SetDirty(settings);
+            }
+            if (adTest != null)
+            {
+                SerializedObject adTestSo = new SerializedObject(adTest);
+                SetObjectReference(adTestSo, "mockAdService", gameManager.GetComponent<MockAdService>());
+                adTestSo.ApplyModifiedProperties();
+                EditorUtility.SetDirty(adTest);
+            }
+            else
+            {
+                Debug.LogError("[WatermelonSceneSetup] AdTestPanel 组件缺失，请先执行 Watermelon/Setup Assets 生成 AdTestPanel.prefab");
             }
         }
 
@@ -567,6 +601,45 @@ namespace WatermelonEditor
             }
             EditorUtility.SetDirty(deathLineObj);
             return deathLine;
+        }
+
+        /// <summary>
+        /// 确保背景三件套挂上 SceneBackgroundFitter 并接好引用。
+        /// 相机可视高度恒为 13 世界单位、宽度随屏幕宽高比变化，而 BackGround/Botton/死亡线横条
+        /// 原始尺寸均为 7.2×12.8，部分宽高比下四周会露出相机清屏色（深蓝色边）。
+        /// </summary>
+        private static void EnsureSceneBackgroundFitter(GameObject managersObj)
+        {
+            SceneBackgroundFitter fitter = managersObj.GetComponent<SceneBackgroundFitter>();
+            if (fitter == null)
+            {
+                fitter = managersObj.AddComponent<SceneBackgroundFitter>();
+                Undo.RegisterCreatedObjectUndo(managersObj, "Add SceneBackgroundFitter");
+            }
+
+            SpriteRenderer background = FindRootSpriteRenderer(BackgroundObjectName);
+            SpriteRenderer bottomGround = FindRootSpriteRenderer(BottomGroundObjectName);
+            SpriteRenderer deathLineBar = FindRootSpriteRenderer(DeathLineBarObjectName);
+            if (background == null || bottomGround == null || deathLineBar == null)
+            {
+                Debug.LogWarning("[WatermelonSceneSetup] 背景三件套存在缺失：BackGround=" + (background != null)
+                    + ", Botton=" + (bottomGround != null) + ", 死亡线横条=" + (deathLineBar != null)
+                    + "，SceneBackgroundFitter 将只拟合存在的部分。");
+            }
+
+            SerializedObject so = new SerializedObject(fitter);
+            SetObjectReference(so, "background", background);
+            SetObjectReference(so, "bottomGround", bottomGround);
+            SetObjectReference(so, "deathLineBar", deathLineBar);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(fitter);
+        }
+
+        // 按名字在场景根层查找 SpriteRenderer（背景三件套都是根物体）
+        private static SpriteRenderer FindRootSpriteRenderer(string objectName)
+        {
+            GameObject obj = GameObject.Find(objectName);
+            return obj != null ? obj.GetComponent<SpriteRenderer>() : null;
         }
 
         // 若场景中残留旧按钮“Button”，将其隐藏（不删除）

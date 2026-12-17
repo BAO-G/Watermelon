@@ -36,6 +36,7 @@ namespace WatermelonEditor
         public const string RevivePanelPrefabPath = "Assets/Prefab/UI/RevivePanel.prefab";
         public const string DailyRewardPanelPrefabPath = "Assets/Prefab/UI/DailyRewardPanel.prefab";
         public const string LeaderboardPanelPrefabPath = "Assets/Prefab/UI/LeaderboardPanel.prefab";
+        public const string AdTestPanelPrefabPath = "Assets/Prefab/UI/AdTestPanel.prefab";
         public const string DailyRewardConfigPath = "Assets/Resources/Config/DailyRewards.asset";
         public const string FruitConfigPath = "Assets/Resources/Config/Fruits.asset";
 
@@ -74,6 +75,7 @@ namespace WatermelonEditor
             EnsureRevivePanelPrefab();
             EnsureDailyRewardPanelPrefab();
             EnsureLeaderboardPanelPrefab();
+            EnsureAdTestPanelPrefab();
 
             // 已存在的 Prefab 不会被上面的 Ensure* 重建，这里按名字打补丁（保留 GUID 与场景实例连接）
             PatchExistingPanelPrefabs();
@@ -707,11 +709,14 @@ namespace WatermelonEditor
             Button removeAdsButton = CreateMenuButton(box, "RemoveAdsButton", "去广告：关", new Vector2(420f, 88f), 32);
             removeAdsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -120f);
 
+            Button adTestButton = CreateMenuButton(box, "AdTestButton", "广告测试", new Vector2(420f, 88f), 32);
+            adTestButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -260f);
+
             Button resetButton = CreateMenuButton(box, "ResetButton", "重置存档", new Vector2(420f, 88f), 32);
-            resetButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -260f);
+            resetButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -400f);
 
             Button closeButton = CreateMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 82f), 32);
-            closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -430f);
+            closeButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -560f);
 
             SettingsPanel panel = root.AddComponent<SettingsPanel>();
             SerializedObject so = new SerializedObject(panel);
@@ -723,6 +728,7 @@ namespace WatermelonEditor
             SetObjectRef(so, "hapticsLabel", hapticsButton.GetComponentInChildren<Text>());
             SetObjectRef(so, "removeAdsButton", removeAdsButton);
             SetObjectRef(so, "removeAdsLabel", removeAdsButton.GetComponentInChildren<Text>());
+            SetObjectRef(so, "adTestButton", adTestButton);
             SetObjectRef(so, "resetButton", resetButton);
             SetObjectRef(so, "resetLabel", resetButton.GetComponentInChildren<Text>());
             SetObjectRef(so, "closeButton", closeButton);
@@ -840,6 +846,58 @@ namespace WatermelonEditor
             so.ApplyModifiedPropertiesWithoutUndo();
 
             SavePrefab(root, RevivePanelPrefabPath);
+        }
+
+        private static void EnsureAdTestPanelPrefab()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(AdTestPanelPrefabPath) != null) return;
+
+            GameObject root = CreateStretchPanel("AdTestPanel", 0.92f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(880f, 1160f),
+                new Color(0.13f, 0.11f, 0.17f, 0.99f));
+
+            Text title = CreateText(box, "TitleText", "广告测试 (Mock)", 56);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 490f);
+            title.rectTransform.sizeDelta = new Vector2(640f, 90f);
+
+            Text status = CreateText(box, "StatusText", "依次点下面的按钮测试三种 Mock 广告", 28);
+            status.rectTransform.anchoredPosition = new Vector2(0f, 300f);
+            status.rectTransform.sizeDelta = new Vector2(760f, 220f);
+            status.color = new Color(1f, 0.88f, 0.4f, 1f);
+
+            Button rewarded = CreateMenuButton(box, "RewardedButton", "测试激励广告", new Vector2(420f, 84f), 32);
+            rewarded.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 80f);
+
+            Button interstitial = CreateMenuButton(box, "InterstitialButton", "测试插屏广告", new Vector2(420f, 84f), 32);
+            interstitial.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -60f);
+
+            Button banner = CreateMenuButton(box, "BannerButton", "Banner：已隐藏", new Vector2(420f, 84f), 32);
+            banner.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -200f);
+
+            Button debugFinish = CreateMenuButton(box, "DebugFinishButton", "立即看完", new Vector2(180f, 64f), 24);
+            debugFinish.GetComponent<RectTransform>().anchoredPosition = new Vector2(-190f, -330f);
+            Button debugFail = CreateMenuButton(box, "DebugFailButton", "模拟失败", new Vector2(180f, 64f), 24);
+            debugFail.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -330f);
+            Button debugSkip = CreateMenuButton(box, "DebugSkipButton", "模拟跳过", new Vector2(180f, 64f), 24);
+            debugSkip.GetComponent<RectTransform>().anchoredPosition = new Vector2(190f, -330f);
+
+            Button close = CreateMenuButton(box, "CloseButton", "关闭", new Vector2(300f, 78f), 30);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -450f);
+
+            var panel = root.AddComponent<AdTestPanel>();
+            var so = new SerializedObject(panel);
+            SetObjectRef(so, "statusText", status);
+            SetObjectRef(so, "rewardedButton", rewarded);
+            SetObjectRef(so, "interstitialButton", interstitial);
+            SetObjectRef(so, "bannerButton", banner);
+            SetObjectRef(so, "bannerLabel", banner.GetComponentInChildren<Text>());
+            SetObjectRef(so, "debugFinishButton", debugFinish);
+            SetObjectRef(so, "debugFailButton", debugFail);
+            SetObjectRef(so, "debugSkipButton", debugSkip);
+            SetObjectRef(so, "closeButton", close);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            SavePrefab(root, AdTestPanelPrefabPath);
         }
 
         private static void EnsureDailyRewardPanelPrefab()
@@ -1035,16 +1093,20 @@ namespace WatermelonEditor
             EnsureMenuButton(container, "SoundButton", "音效：开", row, new Vector2(0f, 300f), 32);
             EnsureMenuButton(container, "MusicButton", "音乐：开", row, new Vector2(0f, 160f), 32);
             EnsureMenuButton(container, "HapticsButton", "震动：开", row, new Vector2(0f, 20f), 32);
-            Button removeAds = EnsureMenuButton(container, "RemoveAdsButton", "去广告：关", row, new Vector2(0f, -120f), 32);
-            EnsureMenuButton(container, "ResetButton", "重置存档", row, new Vector2(0f, -260f), 32);
-            EnsureMenuButton(container, "CloseButton", "关闭", new Vector2(300f, 82f), new Vector2(0f, -430f), 32);
+            EnsureMenuButton(container, "RemoveAdsButton", "去广告：关", row, new Vector2(0f, -120f), 32);
+            EnsureMenuButton(container, "AdTestButton", "广告测试", row, new Vector2(0f, -260f), 32);
+            EnsureMenuButton(container, "ResetButton", "重置存档", row, new Vector2(0f, -400f), 32);
+            EnsureMenuButton(container, "CloseButton", "关闭", new Vector2(300f, 82f), new Vector2(0f, -560f), 32);
 
             SettingsPanel settings = root.GetComponent<SettingsPanel>();
             if (settings == null) return;
 
+            Button removeAds = FindChildComponent<Button>(container, "RemoveAdsButton");
+            Button adTestBtn = FindChildComponent<Button>(container, "AdTestButton");
             var so = new SerializedObject(settings);
             SetObjectRef(so, "removeAdsButton", removeAds);
-            SetObjectRef(so, "removeAdsLabel", removeAds.GetComponentInChildren<Text>());
+            SetObjectRef(so, "removeAdsLabel", removeAds != null ? removeAds.GetComponentInChildren<Text>() : null);
+            SetObjectRef(so, "adTestButton", adTestBtn);
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

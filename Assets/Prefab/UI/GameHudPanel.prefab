@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 231883364495288951}
   - component: {fileID: 8613488407910237322}
   - component: {fileID: 2549228352508668007}
-  - component: {fileID: 3030217190460660505}
+  - component: {fileID: 6602726981405947586}
   m_Layer: 0
   m_Name: ScoreText
   m_TagString: Untagged
@@ -80,7 +80,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u5206\u6570: 0"
---- !u!114 &3030217190460660505
+--- !u!114 &6602726981405947586
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -402,7 +402,7 @@ GameObject:
   - component: {fileID: 4811345898716167068}
   - component: {fileID: 4246453732690244676}
   - component: {fileID: 4369550328117198924}
-  - component: {fileID: 6245251341939226324}
+  - component: {fileID: 2537460393900574988}
   m_Layer: 0
   m_Name: HighScoreText
   m_TagString: Untagged
@@ -471,7 +471,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u6700\u9AD8\u5206: 0"
---- !u!114 &6245251341939226324
+--- !u!114 &2537460393900574988
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -592,7 +592,7 @@ GameObject:
   - component: {fileID: 5597956077702999823}
   - component: {fileID: 5983724928412340885}
   - component: {fileID: 3840684051597203962}
-  - component: {fileID: 8714167494415209853}
+  - component: {fileID: 1526227983776928898}
   m_Layer: 0
   m_Name: NextLabel
   m_TagString: Untagged
@@ -661,7 +661,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u4E0B\u4E00\u4E2A"
---- !u!114 &8714167494415209853
+--- !u!114 &1526227983776928898
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -687,7 +687,7 @@ GameObject:
   - component: {fileID: 5190177148973976450}
   - component: {fileID: 3331335527720232811}
   - component: {fileID: 6099376513889692178}
-  - component: {fileID: 3118265382638827890}
+  - component: {fileID: 5052353498605070363}
   m_Layer: 0
   m_Name: CoinsText
   m_TagString: Untagged
@@ -756,7 +756,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u91D1\u5E01: 0"
---- !u!114 &3118265382638827890
+--- !u!114 &5052353498605070363
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

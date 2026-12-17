@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 2136542485220538128}
   - component: {fileID: 3846260620136889253}
   - component: {fileID: 8172521199826446513}
-  - component: {fileID: 3165631825816915491}
+  - component: {fileID: 6112729543437905867}
   m_Layer: 0
   m_Name: RunCoinsText
   m_TagString: Untagged
@@ -80,7 +80,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u672C\u5C40\u91D1\u5E01: 0"
---- !u!114 &3165631825816915491
+--- !u!114 &6112729543437905867
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1032,7 +1032,7 @@ GameObject:
   - component: {fileID: 1877144966149209744}
   - component: {fileID: 4429087964600656546}
   - component: {fileID: 7323014752055634372}
-  - component: {fileID: 2039038950292889164}
+  - component: {fileID: 3875169431506982416}
   m_Layer: 0
   m_Name: NewRecordText
   m_TagString: Untagged
@@ -1101,7 +1101,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u65B0\u7EAA\u5F55!"
---- !u!114 &2039038950292889164
+--- !u!114 &3875169431506982416
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1127,7 +1127,7 @@ GameObject:
   - component: {fileID: 5767365569927286847}
   - component: {fileID: 3867975768616926974}
   - component: {fileID: 5066034119216172974}
-  - component: {fileID: 8013398748379753184}
+  - component: {fileID: 1990041934234272877}
   m_Layer: 0
   m_Name: LeaderboardRankText
   m_TagString: Untagged
@@ -1196,7 +1196,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u4E0A\u699C! \u7B2C 1 \u540D"
---- !u!114 &8013398748379753184
+--- !u!114 &1990041934234272877
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1473,7 +1473,7 @@ GameObject:
   - component: {fileID: 6845349509513386967}
   - component: {fileID: 4401568388849683526}
   - component: {fileID: 3291088805839455125}
-  - component: {fileID: 6550870938731283748}
+  - component: {fileID: 6341540663363180787}
   m_Layer: 0
   m_Name: FinalScoreText
   m_TagString: Untagged
@@ -1542,7 +1542,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u6700\u7EC8\u5206\u6570: 0"
---- !u!114 &6550870938731283748
+--- !u!114 &6341540663363180787
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

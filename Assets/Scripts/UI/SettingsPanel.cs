@@ -26,6 +26,9 @@ public class SettingsPanel : MonoBehaviour
     [SerializeField] private Button resetButton;
     [SerializeField] private Text resetLabel;
     [SerializeField] private Button closeButton;
+    [Header("广告测试（开发/学习用，Setup Scene 接线场景里的 AdTestPanel 实例）")]
+    [SerializeField] private Button adTestButton;
+    [SerializeField] private AdTestPanel adTestPanel;
 
     [Header("动画")]
     [SerializeField] private float openDuration = 0.2f;
@@ -64,6 +67,7 @@ public class SettingsPanel : MonoBehaviour
         if (removeAdsButton != null) removeAdsButton.onClick.AddListener(ToggleRemoveAds);
         if (resetButton != null) resetButton.onClick.AddListener(OnResetClicked);
         if (closeButton != null) closeButton.onClick.AddListener(Close);
+        if (adTestButton != null) adTestButton.onClick.AddListener(OpenAdTestPanel);
 
         RefreshLabels();
     }
@@ -111,6 +115,15 @@ public class SettingsPanel : MonoBehaviour
         if (wasActive)
         {
             OnClosed?.Invoke();
+        }
+    }
+
+    // 打开广告测试面板（叠加在设置面板之上；关闭后回到设置）
+    private void OpenAdTestPanel()
+    {
+        if (adTestPanel != null)
+        {
+            adTestPanel.Open();
         }
     }
 
