@@ -1204,7 +1204,7 @@ GameObject:
   - component: {fileID: 273695930536086263}
   - component: {fileID: 5077938021949738585}
   - component: {fileID: 8397247078932560558}
-  - component: {fileID: 39246332922404838}
+  - component: {fileID: 7220505660126216357}
   m_Layer: 0
   m_Name: HighScoreText
   m_TagString: Untagged
@@ -1273,7 +1273,7 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u6700\u9AD8\u5206: 0"
---- !u!114 &39246332922404838
+--- !u!114 &7220505660126216357
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

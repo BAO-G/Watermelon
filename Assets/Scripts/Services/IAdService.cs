@@ -8,6 +8,9 @@ namespace Watermelon.Services
     /// </summary>
     public interface IAdService
     {
+        /// <summary>去广告开关（由 GameManager 从存档同步）。</summary>
+        bool AdsRemoved { get; set; }
+
         /// <summary>当前是否有可展示的激励广告。</summary>
         bool IsRewardedReady { get; }
 

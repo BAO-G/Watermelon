@@ -820,6 +820,13 @@ namespace WatermelonEditor
             Button giveUp = CreateMenuButton(box, "GiveUpButton", "放弃结算", new Vector2(300f, 78f), 30);
             giveUp.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -220f);
 
+            Button debugFinish = CreateMenuButton(box, "DebugFinishButton", "立即看完", new Vector2(180f, 64f), 24);
+            debugFinish.GetComponent<RectTransform>().anchoredPosition = new Vector2(-190f, -320f);
+            Button debugFail = CreateMenuButton(box, "DebugFailButton", "模拟失败", new Vector2(180f, 64f), 24);
+            debugFail.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -320f);
+            Button debugSkip = CreateMenuButton(box, "DebugSkipButton", "模拟跳过", new Vector2(180f, 64f), 24);
+            debugSkip.GetComponent<RectTransform>().anchoredPosition = new Vector2(190f, -320f);
+
             var panel = root.AddComponent<RevivePanel>();
             var so = new SerializedObject(panel);
             SetObjectRef(so, "watchAdButton", watchAd);
@@ -827,6 +834,9 @@ namespace WatermelonEditor
             SetObjectRef(so, "useCoinsLabel", useCoins.GetComponentInChildren<Text>());
             SetObjectRef(so, "giveUpButton", giveUp);
             SetObjectRef(so, "countdownText", countdown);
+            SetObjectRef(so, "debugFinishButton", debugFinish);
+            SetObjectRef(so, "debugFailButton", debugFail);
+            SetObjectRef(so, "debugSkipButton", debugSkip);
             so.ApplyModifiedPropertiesWithoutUndo();
 
             SavePrefab(root, RevivePanelPrefabPath);
@@ -965,6 +975,19 @@ namespace WatermelonEditor
             EnsureMenuButton(box, "WatchAdButton", "看广告复活", new Vector2(420f, 84f), new Vector2(0f, 60f), 32);
             EnsureMenuButton(box, "UseCoinsButton", "金币复活 (50)", new Vector2(420f, 84f), new Vector2(0f, -80f), 32);
             EnsureMenuButton(box, "GiveUpButton", "放弃结算", new Vector2(300f, 78f), new Vector2(0f, -220f), 30);
+            Button debugFinish = EnsureMenuButton(box, "DebugFinishButton", "立即看完", new Vector2(180f, 64f), new Vector2(-190f, -320f), 24);
+            Button debugFail = EnsureMenuButton(box, "DebugFailButton", "模拟失败", new Vector2(180f, 64f), new Vector2(0f, -320f), 24);
+            Button debugSkip = EnsureMenuButton(box, "DebugSkipButton", "模拟跳过", new Vector2(180f, 64f), new Vector2(190f, -320f), 24);
+
+            RevivePanel panel = root.GetComponent<RevivePanel>();
+            if (panel != null)
+            {
+                var so = new SerializedObject(panel);
+                SetObjectRef(so, "debugFinishButton", debugFinish);
+                SetObjectRef(so, "debugFailButton", debugFail);
+                SetObjectRef(so, "debugSkipButton", debugSkip);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static void PatchDailyRewardPanelLayout(GameObject root)

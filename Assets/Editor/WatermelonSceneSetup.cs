@@ -218,6 +218,7 @@ namespace WatermelonEditor
             EnsureComponent<ScorePopupManager>(managersObj);
             EnsureComponent<VibrationManager>(managersObj);
             EnsureComponent<MockAdService>(managersObj);
+            EnsureComponent<UnityAdsService>(managersObj);
             return managersObj;
         }
 
@@ -438,7 +439,8 @@ namespace WatermelonEditor
             SetObjectReference(gmSo, "vibrationManager", vibrationManager);
             SetObjectReference(gmSo, "deathLine", deathLine);
             SetObjectReference(gmSo, "fruitPoolRoot", fruitPoolRoot);
-            SetObjectReference(gmSo, "adService", gameManager.GetComponent<MockAdService>());
+            SetObjectReference(gmSo, "mockAdService", gameManager.GetComponent<MockAdService>());
+            SetObjectReference(gmSo, "unityAdsService", gameManager.GetComponent<UnityAdsService>());
             gmSo.ApplyModifiedProperties();
 
             // —— EffectsManager：主相机、粒子 Prefab、粒子池根 ——

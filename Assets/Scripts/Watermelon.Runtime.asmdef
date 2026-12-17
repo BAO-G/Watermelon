@@ -4,6 +4,7 @@
     "references": [
         "Watermelon.Data",
         "DOTween.Modules",
+        "UnityEngine.Advertisements",
         "UnityEngine.UI"
     ],
     "includePlatforms": [],

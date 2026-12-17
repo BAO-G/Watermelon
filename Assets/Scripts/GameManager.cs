@@ -59,7 +59,11 @@ public class GameManager : MonoBehaviour
     // 复活/广告配置（Mock 阶段不联网，真实 SDK 以后只替换 IAdService 实现）
     [Header("复活与广告")]
     [SerializeField] private AdConfig adConfig = new AdConfig();
-    [SerializeField] private MockAdService adService;
+    [SerializeField] private MockAdService mockAdService;
+    [SerializeField] private UnityAdsService unityAdsService;
+    [SerializeField]
+    [Tooltip("ID 配置好后可勾选切换真实广告；配置缺失会自动回退 Mock")]
+    private bool useRealAds;
     [SerializeField]
     [Tooltip("复活后死亡线保护时长（秒）")]
     private float reviveProtectionSeconds = 2f;
@@ -108,8 +112,8 @@ public class GameManager : MonoBehaviour
     public bool IsPlaying => CurrentState == GameState.InProgress;
     /// <summary>复活后的短暂保护期内死亡线不判定。</summary>
     public bool IsProtected => Time.time < reviveProtectionUntil;
-    /// <summary>当前广告服务（Mock 实现）。</summary>
-    public IAdService AdService => adService;
+    /// <summary>当前生效的广告服务：默认 Mock，勾选 useRealAds 且 ID 有效时切 Unity Ads。</summary>
+    public IAdService AdService { get; private set; }
 
     // 玩家当前正在拖拽/等待释放的水果；为 null 表示“没有待释放水果”，是生成调度的核心条件
     private Fruit currentFruit;
@@ -142,13 +146,25 @@ public class GameManager : MonoBehaviour
         Save.Load();
 
         // 广告服务：场景未接线时退化为同物体组件；真正的实现替换只改 IAdService
-        if (adService == null)
+        if (mockAdService == null) mockAdService = GetComponent<MockAdService>();
+        if (unityAdsService == null) unityAdsService = GetComponent<UnityAdsService>();
+
+        // 默认 Mock；只有勾选 useRealAds 且真实服务 ID 配好时才切换，避免空 ID 导致点按钮无反应
+        AdService = mockAdService;
+        if (useRealAds && unityAdsService != null)
         {
-            adService = GetComponent<MockAdService>();
+            if (unityAdsService.HasValidConfig)
+            {
+                AdService = unityAdsService;
+            }
+            else
+            {
+                Debug.LogWarning("[GameManager] useRealAds=true 但 UnityAdsService ID 未配置，已回退 MockAdService。");
+            }
         }
-        if (adService != null)
+        if (AdService != null)
         {
-            adService.AdsRemoved = Save.Profile.removeAds;
+            AdService.AdsRemoved = Save.Profile.removeAds;
         }
     }
 
@@ -218,9 +234,9 @@ public class GameManager : MonoBehaviour
     {
         HighScore = profile.highScore;
         ApplyProfileSettings(profile);
-        if (adService != null)
+        if (AdService != null)
         {
-            adService.AdsRemoved = profile.removeAds;
+            AdService.AdsRemoved = profile.removeAds;
         }
     }
 
@@ -673,11 +689,11 @@ public class GameManager : MonoBehaviour
         CurrentState = GameState.Reviving;
         StopSpawnCoroutine();
         Time.timeScale = 0f;
-        if (adService != null)
+        if (AdService != null)
         {
-            adService.AdsRemoved = Save.Profile.removeAds;
+            AdService.AdsRemoved = Save.Profile.removeAds;
         }
-        uiManager?.ShowRevivePanel(Save, adService, adConfig.reviveCoinCost,
+        uiManager?.ShowRevivePanel(Save, AdService, adConfig.reviveCoinCost,
             ReviveWithAd, ReviveWithCoins, FinishGameOver);
     }
 
@@ -740,7 +756,7 @@ public class GameManager : MonoBehaviour
         CurrentState = GameState.GameOver;
         Time.timeScale = 1f;
         StopSpawnCoroutine();
-        adService?.ShowBanner(false);
+        AdService?.ShowBanner(false);
         Save.IncrementGamesPlayed();
 
         leaderboardRank = -1;
@@ -756,14 +772,14 @@ public class GameManager : MonoBehaviour
         if (adConfig.enableInterstitial && adConfig.interstitialEveryGames > 0 &&
             Save.Profile.gamesPlayed % adConfig.interstitialEveryGames == 0)
         {
-            adService?.ShowInterstitial();
+            AdService?.ShowInterstitial();
         }
     }
 
     // 显示开始面板并刷新首页最高分
     private void ShowStartState()
     {
-        adService?.ShowBanner(adConfig.enableBanner);
+        AdService?.ShowBanner(adConfig.enableBanner);
         uiManager?.ShowStartPanel(HighScore);
     }
 

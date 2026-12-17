@@ -16,6 +16,10 @@ public class RevivePanel : MonoBehaviour
     [SerializeField] private Text useCoinsLabel;
     [SerializeField] private Button giveUpButton;
     [SerializeField] private Text countdownText;
+    [Header("Mock 调试分支（仅使用 MockAdService 时显示）")]
+    [SerializeField] private Button debugFinishButton;
+    [SerializeField] private Button debugFailButton;
+    [SerializeField] private Button debugSkipButton;
 
     [Header("参数")]
     [SerializeField] private float reviveSeconds = 5f;
@@ -41,6 +45,9 @@ public class RevivePanel : MonoBehaviour
         if (watchAdButton != null) watchAdButton.onClick.AddListener(OnWatchAdClicked);
         if (useCoinsButton != null) useCoinsButton.onClick.AddListener(OnUseCoinsClicked);
         if (giveUpButton != null) giveUpButton.onClick.AddListener(OnGiveUpClicked);
+        if (debugFinishButton != null) debugFinishButton.onClick.AddListener(OnDebugFinishClicked);
+        if (debugFailButton != null) debugFailButton.onClick.AddListener(OnDebugFailClicked);
+        if (debugSkipButton != null) debugSkipButton.onClick.AddListener(OnDebugSkipClicked);
     }
 
     /// <summary>打开复活面板并绑定三种选择；倒计时按未缩放时间走。</summary>
@@ -58,6 +65,12 @@ public class RevivePanel : MonoBehaviour
         bool canUseCoins = save != null && save.Profile.coins >= coinCost;
         bool canWatchAd = ads != null && ads.IsRewardedReady;
         if (watchAdButton != null) watchAdButton.gameObject.SetActive(canWatchAd);
+
+        // 调试按钮只在 Mock 服务下出现，用来学习看完/失败/跳过三种回调分支
+        bool isMock = ads is MockAdService;
+        if (debugFinishButton != null) debugFinishButton.gameObject.SetActive(isMock);
+        if (debugFailButton != null) debugFailButton.gameObject.SetActive(isMock);
+        if (debugSkipButton != null) debugSkipButton.gameObject.SetActive(isMock);
         if (useCoinsButton != null) useCoinsButton.interactable = canUseCoins;
         if (useCoinsLabel != null) useCoinsLabel.text = "金币复活 (" + coinCost + ")";
         UpdateCountdownText();
@@ -120,6 +133,25 @@ public class RevivePanel : MonoBehaviour
         if (waitingAd) return;
         Close();
         onGiveUp?.Invoke();
+    }
+
+    // 以下三个按钮只在进入模拟广告后有效，方便不走真实 SDK 也能学完整回调分支
+    private void OnDebugFinishClicked()
+    {
+        if (!waitingAd || !(adService is MockAdService mock)) return;
+        mock.DebugFinishNow();
+    }
+
+    private void OnDebugFailClicked()
+    {
+        if (!waitingAd || !(adService is MockAdService mock)) return;
+        mock.DebugFail();
+    }
+
+    private void OnDebugSkipClicked()
+    {
+        if (!waitingAd || !(adService is MockAdService mock)) return;
+        mock.DebugSkip();
     }
 
     private void Close()
