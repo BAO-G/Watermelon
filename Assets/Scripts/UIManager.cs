@@ -6,10 +6,12 @@
 // 所有动画用 DOTween 并 SetUpdate(true)（Time.timeScale 为 0 时仍可播放）。
 // 存档：Bind(SaveService) 注入；设置/重置后通过 OnProfileChanged 同步首页最高分与教程状态。
 // ============================================================
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 using DG.Tweening;
 using Watermelon.Data;
+using Watermelon.Services;
 
 public class UIManager : MonoBehaviour
 {
@@ -23,10 +25,18 @@ public class UIManager : MonoBehaviour
     [Header("功能面板")]
     public SettingsPanel settingsPanel;
     public GameObject tutorialPanel;
+    public RevivePanel revivePanel;
+    public DailyRewardPanel dailyRewardPanel;
+    public LeaderboardPanel leaderboardPanel;
     public Button homeSettingsButton;
     public Button gameOverSettingsButton;
     public Button hudSettingsButton;
     public Button tutorialDismissButton;
+    public Button homeDailyRewardButton;
+    public Button homeLeaderboardButton;
+    public Button homeRateButton;
+    public Button gameOverShareButton;
+    public Button gameOverLeaderboardButton;
 
     // 各面板上的文本引用（startHighScoreText 当前场景中为 null）
     [Header("文本")]
@@ -40,6 +50,7 @@ public class UIManager : MonoBehaviour
     public Text startHighScoreText;
     public Text finalScoreText;
     public Text newRecordText;
+    public Text leaderboardRankText;
 
     // 下一个水果预览图（GamePanel 右上角）
     [Header("下一个水果预览")]
@@ -60,6 +71,9 @@ public class UIManager : MonoBehaviour
     private Sequence currentTransition;
     // 注入的存档服务（Bind 时来自 GameManager）
     private SaveService saveService;
+    // 每日奖励服务（从 Resources/Config/DailyRewards 读取配置；无配置时仍可打开面板但不可领）
+    private DailyRewardService dailyRewardService;
+    private int lastCurrentScore;
     // 是否由“对局中打开设置”触发了暂停（关闭设置时据此恢复 Time.timeScale）
     private bool settingsPausedTime;
     // 上一次显示的最高分：用于判断本次是否真正刷新纪录（避免每次加分都播放破纪录动画导致文字越弹越大）
@@ -88,6 +102,15 @@ public class UIManager : MonoBehaviour
         if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.AddListener(OpenSettings);
         if (hudSettingsButton != null) hudSettingsButton.onClick.AddListener(OpenSettings);
         if (tutorialDismissButton != null) tutorialDismissButton.onClick.AddListener(DismissTutorial);
+        if (homeDailyRewardButton != null) homeDailyRewardButton.onClick.AddListener(OpenDailyReward);
+        if (homeLeaderboardButton != null) homeLeaderboardButton.onClick.AddListener(OpenLeaderboard);
+        if (gameOverLeaderboardButton != null) gameOverLeaderboardButton.onClick.AddListener(OpenLeaderboard);
+        if (homeRateButton != null)
+        {
+            homeRateButton.gameObject.SetActive(ShareService.CanRate);
+            homeRateButton.onClick.AddListener(OpenRate);
+        }
+        if (gameOverShareButton != null) gameOverShareButton.onClick.AddListener(ShareCurrentScore);
         if (settingsPanel != null) settingsPanel.OnClosed += HandleSettingsClosed;
     }
 
@@ -102,6 +125,8 @@ public class UIManager : MonoBehaviour
         saveService = save;
         if (saveService != null)
         {
+            DailyRewardConfig rewardConfig = Resources.Load<DailyRewardConfig>("Config/DailyRewards");
+            dailyRewardService = new DailyRewardService(saveService, rewardConfig);
             saveService.OnProfileChanged += HandleProfileChanged;
             UpdateStartHighScore(saveService.Profile.highScore);
             UpdateCoins(saveService.Profile.coins);
@@ -170,6 +195,30 @@ public class UIManager : MonoBehaviour
         saveService?.MarkTutorialSeen();
     }
 
+    /// <summary>打开 7 日奖励面板（首页入口）。</summary>
+    public void OpenDailyReward()
+    {
+        dailyRewardPanel?.Open(saveService, dailyRewardService);
+    }
+
+    /// <summary>打开本地排行榜面板（首页/结算入口）。</summary>
+    public void OpenLeaderboard()
+    {
+        leaderboardPanel?.Open(saveService);
+    }
+
+    /// <summary>分享当前分数；无商店链接时只复制文案。</summary>
+    public void ShareCurrentScore()
+    {
+        ShareService.ShareScore(lastCurrentScore);
+    }
+
+    /// <summary>跳转评分；包名未确定时安全返回。</summary>
+    public void OpenRate()
+    {
+        ShareService.OpenRate();
+    }
+
     // 取面板上的 CanvasGroup；没有则动态添加
     private void EnsureCanvasGroup(ref CanvasGroup cg, GameObject panel)
     {
@@ -198,8 +247,15 @@ public class UIManager : MonoBehaviour
         TransitionTo(gamePanel, gameCanvasGroup, false);
     }
 
+    /// <summary>打开复活选择面板（倒计时与三种选择由 RevivePanel 自己处理）。</summary>
+    public void ShowRevivePanel(SaveService save, IAdService ads, int coinCost,
+        Action reviveWithAd, Action reviveWithCoins, Action giveUp)
+    {
+        revivePanel?.Open(save, ads, coinCost, reviveWithAd, reviveWithCoins, giveUp);
+    }
+
     /// <summary>显示结算面板：填充最终分数、本局金币、按条件显示“新纪录!”并弹入。</summary>
-    public void ShowGameOverPanel(int finalScore, int highScore, int runCoins = 0)
+    public void ShowGameOverPanel(int finalScore, int highScore, int runCoins = 0, int rank = -1)
     {
         // 填充最终分数文本
         if (finalScoreText != null)
@@ -208,6 +264,14 @@ public class UIManager : MonoBehaviour
         // 填充本局金币文本
         if (runCoinsText != null)
             runCoinsText.text = "本局金币: " + runCoins;
+
+        // 本地排行榜名次（未进榜则隐藏）
+        if (leaderboardRankText != null)
+        {
+            bool hasRank = rank > 0;
+            leaderboardRankText.gameObject.SetActive(hasRank);
+            if (hasRank) leaderboardRankText.text = "上榜! 第 " + rank + " 名";
+        }
 
         // 新纪录判定：finalScore >= highScore 且分数 > 0（注意：此处 highScore 可能是刚被本局刷新后的值）
         if (newRecordText != null)
@@ -327,6 +391,7 @@ public class UIManager : MonoBehaviour
     /// <summary>刷新当前分数与最高分文本，并播放加分/打破纪录动效。</summary>
     public void UpdateScore(int score, int highScore)
     {
+        lastCurrentScore = score;
         // 只有最高分比上一次显示值更高时才播放破纪录闪烁（等值/首次显示不算，避免每分都叠加动画）
         bool isNewHighScore = lastDisplayedHighScore >= 0 && score > 0 && highScore > lastDisplayedHighScore;
         lastDisplayedHighScore = highScore;
@@ -414,6 +479,11 @@ public class UIManager : MonoBehaviour
         if (gameOverSettingsButton != null) gameOverSettingsButton.onClick.RemoveListener(OpenSettings);
         if (hudSettingsButton != null) hudSettingsButton.onClick.RemoveListener(OpenSettings);
         if (tutorialDismissButton != null) tutorialDismissButton.onClick.RemoveListener(DismissTutorial);
+        if (homeDailyRewardButton != null) homeDailyRewardButton.onClick.RemoveListener(OpenDailyReward);
+        if (homeLeaderboardButton != null) homeLeaderboardButton.onClick.RemoveListener(OpenLeaderboard);
+        if (gameOverLeaderboardButton != null) gameOverLeaderboardButton.onClick.RemoveListener(OpenLeaderboard);
+        if (homeRateButton != null) homeRateButton.onClick.RemoveListener(OpenRate);
+        if (gameOverShareButton != null) gameOverShareButton.onClick.RemoveListener(ShareCurrentScore);
         if (settingsPanel != null) settingsPanel.OnClosed -= HandleSettingsClosed;
 
         // 若面板被销毁时仍处于局内暂停状态，兜底恢复时间流速，避免 timeScale 卡在 0

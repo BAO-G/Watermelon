@@ -21,6 +21,8 @@ public class SettingsPanel : MonoBehaviour
     [SerializeField] private Text musicLabel;
     [SerializeField] private Button hapticsButton;
     [SerializeField] private Text hapticsLabel;
+    [SerializeField] private Button removeAdsButton;
+    [SerializeField] private Text removeAdsLabel;
     [SerializeField] private Button resetButton;
     [SerializeField] private Text resetLabel;
     [SerializeField] private Button closeButton;
@@ -59,6 +61,7 @@ public class SettingsPanel : MonoBehaviour
         if (soundButton != null) soundButton.onClick.AddListener(ToggleSound);
         if (musicButton != null) musicButton.onClick.AddListener(ToggleMusic);
         if (hapticsButton != null) hapticsButton.onClick.AddListener(ToggleHaptics);
+        if (removeAdsButton != null) removeAdsButton.onClick.AddListener(ToggleRemoveAds);
         if (resetButton != null) resetButton.onClick.AddListener(OnResetClicked);
         if (closeButton != null) closeButton.onClick.AddListener(Close);
 
@@ -132,6 +135,13 @@ public class SettingsPanel : MonoBehaviour
         RefreshLabels();
     }
 
+    private void ToggleRemoveAds()
+    {
+        if (saveService == null) return;
+        saveService.SetRemoveAds(!saveService.Profile.removeAds);
+        RefreshLabels();
+    }
+
     // 第一次点只切换成“确认重置”，再次点击才真正重置（关闭面板/其它操作会取消确认态）
     private void OnResetClicked()
     {
@@ -165,6 +175,7 @@ public class SettingsPanel : MonoBehaviour
         SetToggleLabel(soundLabel, "音效：", profile.soundOn);
         SetToggleLabel(musicLabel, "音乐：", profile.musicOn);
         SetToggleLabel(hapticsLabel, "震动：", profile.hapticsOn);
+        SetToggleLabel(removeAdsLabel, "去广告：", profile.removeAds);
 
         if (resetLabel != null)
         {

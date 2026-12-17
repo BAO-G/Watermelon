@@ -20,7 +20,8 @@ public class DeathLine : MonoBehaviour
     // 水果持续停留在触发区时逐帧累加（Physics2D 触发器回调）
     private void OnTriggerStay2D(Collider2D other)
     {
-        if (GameManager.Instance == null || GameManager.Instance.IsGameOver)
+        if (GameManager.Instance == null || GameManager.Instance.IsGameOver ||
+            GameManager.Instance.IsProtected || GameManager.Instance.CurrentState != GameState.InProgress)
         {
             return;
         }
@@ -57,6 +58,12 @@ public class DeathLine : MonoBehaviour
         {
             fruitStayTimes.Remove(fruit);
         }
+    }
+
+    /// <summary>复活或重开后清空所有停留计时，避免旧计时直接再次触发死亡。</summary>
+    public void ResetTimers()
+    {
+        fruitStayTimes.Clear();
     }
 
     // 组件销毁时清空计时表

@@ -121,7 +121,7 @@ namespace Watermelon.Tests
             Assert.AreEqual(0, service.Profile.coins);
             Assert.AreEqual(0, service.Profile.totalCoinsEarned);
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
-            StringAssert.Contains("\"version\":2", store.ProfileJson);
+            StringAssert.Contains("\"version\":3", store.ProfileJson);
         }
 
         [Test]
@@ -129,7 +129,7 @@ namespace Watermelon.Tests
         {
             var store = new InMemorySaveStorage
             {
-                ProfileJson = "{\"version\":2,\"highScore\":0,\"coins\":-5,\"totalCoinsEarned\":-9}",
+                ProfileJson = "{\"version\":3,\"highScore\":0,\"coins\":-5,\"totalCoinsEarned\":-9}",
             };
 
             var service = LoadNew(store);

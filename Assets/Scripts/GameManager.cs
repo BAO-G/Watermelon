@@ -14,6 +14,7 @@
 // 接线（P0-2）：管理器、死亡线与对象池根节点全部由场景显式赋值，缺失只报错不自动补建；
 // 水果生命周期：生成/合并从对象池取，合并/清场归还池（不 Destroy）；activeFruits 登记表替代全场景扫描。
 // ============================================================
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,6 +26,8 @@ public enum GameState
 {
     Ready,
     InProgress,
+    /// <summary>复活选择中（时间暂停，倒计时按未缩放时间走）。</summary>
+    Reviving,
     GameOver
 }
 
@@ -52,6 +55,14 @@ public class GameManager : MonoBehaviour
     [SerializeField]
     [Tooltip("每多少分获得 1 金币")]
     private int scorePerCoin = 10;
+
+    // 复活/广告配置（Mock 阶段不联网，真实 SDK 以后只替换 IAdService 实现）
+    [Header("复活与广告")]
+    [SerializeField] private AdConfig adConfig = new AdConfig();
+    [SerializeField] private MockAdService adService;
+    [SerializeField]
+    [Tooltip("复活后死亡线保护时长（秒）")]
+    private float reviveProtectionSeconds = 2f;
 
     // 水果拖拽/掉落的水平边界（x 轴）
     [Header("边界设置")]
@@ -95,6 +106,10 @@ public class GameManager : MonoBehaviour
     public float DeathLineStayDuration => deathLineStayDuration;
     public bool IsGameOver => CurrentState == GameState.GameOver;
     public bool IsPlaying => CurrentState == GameState.InProgress;
+    /// <summary>复活后的短暂保护期内死亡线不判定。</summary>
+    public bool IsProtected => Time.time < reviveProtectionUntil;
+    /// <summary>当前广告服务（Mock 实现）。</summary>
+    public IAdService AdService => adService;
 
     // 玩家当前正在拖拽/等待释放的水果；为 null 表示“没有待释放水果”，是生成调度的核心条件
     private Fruit currentFruit;
@@ -107,6 +122,12 @@ public class GameManager : MonoBehaviour
     // 水果对象池（索引 = FruitType）与活跃水果登记表（替代 FindObjectsOfType 清场）
     private GameObjectPool<Fruit>[] fruitPools;
     private readonly List<Fruit> activeFruits = new List<Fruit>();
+    // 水果数据配置（生成权重/合并得分）；无资产时回退到原公式与均匀随机
+    private FruitConfig fruitConfig;
+    // 复活相关：每局仅一次、保护期截止时刻、本局排行榜名次
+    private bool reviveUsed;
+    private float reviveProtectionUntil;
+    private int leaderboardRank = -1;
 
     // 供 Fruit 等外部脚本访问音频（显式引用链：Fruit → GameManager.Audio → audioManager）
     public AudioManager Audio => audioManager;
@@ -115,9 +136,20 @@ public class GameManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        fruitConfig = FruitConfig.Load();
         Save = new SaveService(new PlayerPrefsSaveStorage());
         Save.OnProfileChanged += HandleProfileChanged;
         Save.Load();
+
+        // 广告服务：场景未接线时退化为同物体组件；真正的实现替换只改 IAdService
+        if (adService == null)
+        {
+            adService = GetComponent<MockAdService>();
+        }
+        if (adService != null)
+        {
+            adService.AdsRemoved = Save.Profile.removeAds;
+        }
     }
 
     // Start：校验配置与显式接线 → 建对象池 → 读最高分 → 准备下一个水果并显示首页 → 绑定按钮
@@ -186,6 +218,10 @@ public class GameManager : MonoBehaviour
     {
         HighScore = profile.highScore;
         ApplyProfileSettings(profile);
+        if (adService != null)
+        {
+            adService.AdsRemoved = profile.removeAds;
+        }
     }
 
     // 把存档中的音效/音乐/震动开关应用到对应管理器（缺失引用时忽略）
@@ -289,6 +325,9 @@ public class GameManager : MonoBehaviour
         CurrentState = GameState.InProgress;
         CurrentScore = 0;
         CurrentRunCoins = 0;
+        reviveUsed = false;
+        reviveProtectionUntil = 0f;
+        leaderboardRank = -1;
         currentFruit = null;
         StopSpawnCoroutine();
 
@@ -337,7 +376,35 @@ public class GameManager : MonoBehaviour
             Debug.LogError("[GameManager] 无可生成水果：fruits 数组为空或 maxSpawnableIndex <= 0");
             return;
         }
-        NextFruitIndex = UnityEngine.Random.Range(0, maxIndex);
+        // 配置存在时按权重抽取；权重全为 0 时退回均匀随机，保持原 6 级行为
+        int totalWeight = 0;
+        if (fruitConfig != null)
+        {
+            for (int i = 0; i < maxIndex; i++)
+            {
+                totalWeight += fruitConfig.GetSpawnWeight((FruitType)i);
+            }
+        }
+
+        if (totalWeight <= 0)
+        {
+            NextFruitIndex = UnityEngine.Random.Range(0, maxIndex);
+        }
+        else
+        {
+            int roll = UnityEngine.Random.Range(0, totalWeight);
+            int chosen = 0;
+            for (int i = 0; i < maxIndex; i++)
+            {
+                roll -= fruitConfig.GetSpawnWeight((FruitType)i);
+                if (roll < 0)
+                {
+                    chosen = i;
+                    break;
+                }
+            }
+            NextFruitIndex = chosen;
+        }
         uiManager?.UpdateNextFruitPreview(fruits[NextFruitIndex]);
     }
 
@@ -553,7 +620,7 @@ public class GameManager : MonoBehaviour
     // 合并得分公式：((int)fruitType + 1) * 10（Fruit1=0 → 10 分）
     private int GetMergeScore(FruitType fruitType)
     {
-        return ((int)fruitType + 1) * 10;
+        return fruitConfig != null ? fruitConfig.GetMergeScore(fruitType) : ((int)fruitType + 1) * 10;
     }
 
     // 加分；若刷新历史最高分则由 SaveService 立即持久化（并触发 HandleProfileChanged），随后刷新 UI
@@ -583,28 +650,120 @@ public class GameManager : MonoBehaviour
         uiManager?.UpdateScore(CurrentScore, HighScore);
     }
 
-    /// <summary>结束对局：置 GameOver、停止生成协程、弹出结算面板并播放结束反馈。</summary>
+    /// <summary>死亡入口：本局首次进入复活流程，否则直接结算。</summary>
     public void GameOver()
     {
-        if (CurrentState == GameState.GameOver)
-        // 防止重复触发（死亡线每帧都会调用 GameOver，这里拦截）
+        if (CurrentState == GameState.GameOver || CurrentState == GameState.Reviving)
         {
             return;
         }
 
-        // 先切到结算状态，停止生成调度
-        CurrentState = GameState.GameOver;
+        if (!reviveUsed)
+        {
+            BeginRevive();
+            return;
+        }
+
+        FinishGameOver();
+    }
+
+    // 进入复活选择：暂停时间，面板倒计时按未缩放时间走
+    private void BeginRevive()
+    {
+        CurrentState = GameState.Reviving;
         StopSpawnCoroutine();
-        // 结算面板根据 finalScore >= highScore 判断是否高亮“新纪录”，同时展示本局金币
-        uiManager?.ShowGameOverPanel(CurrentScore, HighScore, CurrentRunCoins);
-        // 结束音效与震动（显式引用，无资源/未开开关时静默）
+        Time.timeScale = 0f;
+        if (adService != null)
+        {
+            adService.AdsRemoved = Save.Profile.removeAds;
+        }
+        uiManager?.ShowRevivePanel(Save, adService, adConfig.reviveCoinCost,
+            ReviveWithAd, ReviveWithCoins, FinishGameOver);
+    }
+
+    // 看完激励广告才复活，不发奖/未完成不会走到这里
+    private void ReviveWithAd()
+    {
+        ApplyRevive();
+    }
+
+    // 金币复活：余额不足时直接结算
+    private void ReviveWithCoins()
+    {
+        if (Save.TrySpendCoins(adConfig.reviveCoinCost))
+        {
+            ApplyRevive();
+        }
+        else
+        {
+            FinishGameOver();
+        }
+    }
+
+    // 实际复活：清掉死亡线以上水果、给短暂保护、恢复对局
+    private void ApplyRevive()
+    {
+        reviveUsed = true;
+        CurrentState = GameState.InProgress;
+        Time.timeScale = 1f;
+        ClearFruitsAboveDeathLine();
+        deathLine?.ResetTimers();
+        reviveProtectionUntil = Time.time + Mathf.Max(0f, reviveProtectionSeconds);
+        currentFruit = null;
+        ScheduleSpawn();
+    }
+
+    // 清掉死亡线及以上水果（遍历登记表副本，避免边遍历边归还）
+    private void ClearFruitsAboveDeathLine()
+    {
+        var above = new List<Fruit>();
+        for (int i = 0; i < activeFruits.Count; i++)
+        {
+            Fruit fruit = activeFruits[i];
+            if (fruit != null && fruit.transform.position.y >= deathLineY)
+            {
+                above.Add(fruit);
+            }
+        }
+        for (int i = 0; i < above.Count; i++)
+        {
+            ReleaseFruit(above[i]);
+        }
+        activeFruits.Clear();
+    }
+
+    /// <summary>真正结算：写排行榜、展示结算面板、播结束反馈，并按频控尝试插屏。</summary>
+    public void FinishGameOver()
+    {
+        if (CurrentState == GameState.GameOver) return;
+
+        CurrentState = GameState.GameOver;
+        Time.timeScale = 1f;
+        StopSpawnCoroutine();
+        adService?.ShowBanner(false);
+        Save.IncrementGamesPlayed();
+
+        leaderboardRank = -1;
+        if (CurrentScore > 0)
+        {
+            leaderboardRank = Save.AddLeaderboardEntry("玩家", CurrentScore, DateTime.UtcNow);
+        }
+
+        uiManager?.ShowGameOverPanel(CurrentScore, HighScore, CurrentRunCoins, leaderboardRank);
         audioManager?.PlayGameOverSound();
         vibrationManager?.VibrateGameOver();
+
+        if (adConfig.enableInterstitial && adConfig.interstitialEveryGames > 0 &&
+            Save.Profile.gamesPlayed % adConfig.interstitialEveryGames == 0)
+        {
+            adService?.ShowInterstitial();
+        }
     }
 
     // 显示开始面板并刷新首页最高分
     private void ShowStartState()
     {
+        adService?.ShowBanner(adConfig.enableBanner);
         uiManager?.ShowStartPanel(HighScore);
     }
 

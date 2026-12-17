@@ -149,7 +149,7 @@ namespace Watermelon.Tests
             Assert.IsTrue(service.Profile.soundOn);
             Assert.AreEqual("{broken json", store.Backup);
             Assert.AreEqual(1, store.BackupWriteCount);
-            StringAssert.Contains("\"version\":2", store.ProfileJson);
+            StringAssert.Contains("\"version\":3", store.ProfileJson);
 
             // 修正后再次加载应正常读出默认档，不再产生新的坏档备份
             var reloaded = LoadNew(store);
@@ -167,7 +167,7 @@ namespace Watermelon.Tests
             Assert.AreEqual(0, service.Profile.highScore);
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
             Assert.AreEqual("{\"version\":99,\"highScore\":888}", store.Backup);
-            StringAssert.Contains("\"version\":2", store.ProfileJson);
+            StringAssert.Contains("\"version\":3", store.ProfileJson);
         }
 
         [Test]
@@ -196,7 +196,7 @@ namespace Watermelon.Tests
 
             Assert.AreEqual(42, service.Profile.highScore);
             Assert.AreEqual(PlayerProfile.CurrentVersion, service.Profile.version);
-            StringAssert.Contains("\"version\":2", store.ProfileJson);
+            StringAssert.Contains("\"version\":3", store.ProfileJson);
         }
 
         [Test]

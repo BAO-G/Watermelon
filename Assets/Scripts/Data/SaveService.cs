@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Watermelon.Data
@@ -103,6 +104,18 @@ namespace Watermelon.Data
             {
                 parsed.totalCoinsEarned = parsed.coins;
             }
+            if (parsed.leaderboard == null)
+            {
+                parsed.leaderboard = new LeaderboardEntry[0];
+            }
+            if (parsed.lastClaimUtcDay < -1)
+            {
+                parsed.lastClaimUtcDay = -1;
+            }
+            if (parsed.lastClaimUtcDay == -1)
+            {
+                parsed.dailyRewardStreak = 0;
+            }
 
             Profile = parsed;
 
@@ -181,6 +194,52 @@ namespace Watermelon.Data
 
         /// <summary>获取当前金币余额的只读快照访问（修改请走 AddCoins/TrySpendCoins/SetCoins）。</summary>
         public int Coins => Profile.coins;
+
+        /// <summary>设置去广告开关（预留：影响插屏/Banner，不影响玩家主动看的激励广告）。</summary>
+        public void SetRemoveAds(bool enabled)
+        {
+            if (Profile.removeAds == enabled) return;
+            Profile.removeAds = enabled;
+            PersistAndNotify();
+        }
+
+        /// <summary>保存每日奖励领取结果：下一次索引、连续天数、最近领取的 UTC 日序号。</summary>
+        public void SetDailyRewardState(int nextDayIndex, int streak, int lastClaimUtcDay)
+        {
+            Profile.dailyRewardDayIndex = Mathf.Clamp(nextDayIndex, 0, 6);
+            Profile.dailyRewardStreak = Mathf.Max(0, streak);
+            Profile.lastClaimUtcDay = Mathf.Max(-1, lastClaimUtcDay);
+            PersistAndNotify();
+        }
+
+        /// <summary>累计游戏局数（插屏频控）。</summary>
+        public void IncrementGamesPlayed()
+        {
+            Profile.gamesPlayed++;
+            PersistAndNotify();
+        }
+
+        /// <summary>写入本地排行榜（分数降序、同分按时间升序），返回 1 基名次；未进 Top 10 返回 -1。</summary>
+        public int AddLeaderboardEntry(string playerName, int score, DateTime utcTime)
+        {
+            if (score <= 0) return -1;
+
+            var entries = new List<LeaderboardEntry>(Profile.leaderboard ?? new LeaderboardEntry[0]);
+            var entry = new LeaderboardEntry(playerName ?? "玩家", score, utcTime.ToUniversalTime().Ticks);
+            entries.Add(entry);
+            entries.Sort((a, b) =>
+            {
+                int byScore = b.score.CompareTo(a.score);
+                return byScore != 0 ? byScore : a.claimedUtcTicks.CompareTo(b.claimedUtcTicks);
+            });
+            if (entries.Count > 10)
+            {
+                entries.RemoveRange(10, entries.Count - 10);
+            }
+            Profile.leaderboard = entries.ToArray();
+            PersistAndNotify();
+            return entries.IndexOf(entry) + 1;
+        }
 
         public void SetSoundEnabled(bool enabled)
         {

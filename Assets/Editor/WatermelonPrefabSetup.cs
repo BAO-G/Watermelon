@@ -13,10 +13,12 @@
 //   - Assets/Prefab/UI/TutorialPanel.prefab        首局教程提示（知道了，开始游戏）
 // ============================================================
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using Watermelon.Data;
 
 namespace WatermelonEditor
 {
@@ -31,6 +33,11 @@ namespace WatermelonEditor
         public const string GameOverPanelPrefabPath = "Assets/Prefab/UI/GameOverPanel.prefab";
         public const string SettingsPanelPrefabPath = "Assets/Prefab/UI/SettingsPanel.prefab";
         public const string TutorialPanelPrefabPath = "Assets/Prefab/UI/TutorialPanel.prefab";
+        public const string RevivePanelPrefabPath = "Assets/Prefab/UI/RevivePanel.prefab";
+        public const string DailyRewardPanelPrefabPath = "Assets/Prefab/UI/DailyRewardPanel.prefab";
+        public const string LeaderboardPanelPrefabPath = "Assets/Prefab/UI/LeaderboardPanel.prefab";
+        public const string DailyRewardConfigPath = "Assets/Resources/Config/DailyRewards.asset";
+        public const string FruitConfigPath = "Assets/Resources/Config/Fruits.asset";
 
         private const string TextureFolder = "Assets/Texture/";
         private const string ButtonTextureName = "a7de1099-ffab-450b-8db5-54b51514fd54.png";
@@ -63,6 +70,10 @@ namespace WatermelonEditor
             EnsureGameOverPanelPrefab();
             EnsureSettingsPanelPrefab();
             EnsureTutorialPanelPrefab();
+            EnsureConfigAssets();
+            EnsureRevivePanelPrefab();
+            EnsureDailyRewardPanelPrefab();
+            EnsureLeaderboardPanelPrefab();
 
             // 已存在的 Prefab 不会被上面的 Ensure* 重建，这里按名字打补丁（保留 GUID 与场景实例连接）
             PatchExistingPanelPrefabs();
@@ -181,6 +192,34 @@ namespace WatermelonEditor
         {
             Transform child = parent != null ? parent.Find(name) : null;
             return child != null ? child.GetComponent<T>() : null;
+        }
+
+        /// <summary>已有 Prefab 上按名字补一个按钮（存在则复用），并统一位置与文案。</summary>
+        private static Button EnsureButton(Transform parent, string name, string label, float size, Vector2 position)
+        {
+            Button button = FindChildComponent<Button>(parent, name);
+            if (button == null)
+            {
+                button = CreateButton(parent, name, label, size, 28);
+            }
+            button.GetComponent<RectTransform>().anchoredPosition = position;
+            Text labelText = button.GetComponentInChildren<Text>();
+            if (labelText != null) labelText.text = label;
+            return button;
+        }
+
+        /// <summary>已有 Prefab 上按名字补一个文本（存在则复用）。</summary>
+        private static Text EnsureText(Transform parent, string name, string content, int fontSize, Vector2 position, Vector2 size)
+        {
+            Text text = FindChildComponent<Text>(parent, name);
+            if (text == null)
+            {
+                text = CreateText(parent, name, content, fontSize);
+            }
+            text.text = content;
+            text.rectTransform.anchoredPosition = position;
+            text.rectTransform.sizeDelta = size;
+            return text;
         }
 
         private static Button CreateButton(Transform parent, string name, string label, float size = 180f, int fontSize = 34)
@@ -403,6 +442,10 @@ namespace WatermelonEditor
             Button settingsButton = CreateButton(root.transform, "SettingsButton", "设置", 180f, 38);
             settingsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -290f);
 
+            EnsureButton(root.transform, "DailyRewardButton", "每日", 120f, new Vector2(-230f, -470f));
+            EnsureButton(root.transform, "LeaderboardButton", "排行", 120f, new Vector2(0f, -470f));
+            EnsureButton(root.transform, "RateButton", "评分", 120f, new Vector2(230f, -470f));
+
             SavePrefab(root, HomePanelPrefabPath);
         }
 
@@ -521,6 +564,16 @@ namespace WatermelonEditor
             Button settingsButton = CreateButton(root.transform, "SettingsButton", "设置", 180f, 38);
             settingsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -450f);
 
+            Text rank = CreateText(root.transform, "LeaderboardRankText", "上榜! 第 1 名", 36);
+            rank.rectTransform.anchoredPosition = new Vector2(0f, 178f);
+            rank.rectTransform.sizeDelta = new Vector2(600f, 48f);
+            ApplyScoreTextStyle(rank);
+            rank.gameObject.SetActive(false);
+            CreateButton(root.transform, "ShareButton", "分享", 130f, 28);
+            FindChildComponent<Button>(root.transform, "ShareButton").GetComponent<RectTransform>().anchoredPosition = new Vector2(-120f, -650f);
+            CreateButton(root.transform, "GameOverLeaderboardButton", "排行", 130f, 28);
+            FindChildComponent<Button>(root.transform, "GameOverLeaderboardButton").GetComponent<RectTransform>().anchoredPosition = new Vector2(120f, -650f);
+
             SavePrefab(root, GameOverPanelPrefabPath);
         }
 
@@ -555,6 +608,9 @@ namespace WatermelonEditor
             Button hapticsButton = CreateButton(box, "HapticsButton", "震动：开", 180f, 30);
             hapticsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -90f);
 
+            Button removeAdsButton = CreateButton(box, "RemoveAdsButton", "去广告：关", 180f, 28);
+            removeAdsButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -195f);
+
             Button resetButton = CreateButton(box, "ResetButton", "重置存档", 180f, 30);
             resetButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -300f);
             resetButton.GetComponent<Image>().color = new Color(0.95f, 0.45f, 0.42f, 1f);
@@ -570,6 +626,8 @@ namespace WatermelonEditor
             SetObjectRef(so, "musicLabel", musicButton.GetComponentInChildren<Text>());
             SetObjectRef(so, "hapticsButton", hapticsButton);
             SetObjectRef(so, "hapticsLabel", hapticsButton.GetComponentInChildren<Text>());
+            SetObjectRef(so, "removeAdsButton", removeAdsButton);
+            SetObjectRef(so, "removeAdsLabel", removeAdsButton.GetComponentInChildren<Text>());
             SetObjectRef(so, "resetButton", resetButton);
             SetObjectRef(so, "resetLabel", resetButton.GetComponentInChildren<Text>());
             SetObjectRef(so, "closeButton", closeButton);
@@ -613,6 +671,135 @@ namespace WatermelonEditor
             SavePrefab(root, TutorialPanelPrefabPath);
         }
 
+        // ==================== P1 新增配置与面板 ====================
+
+        private static void EnsureConfigAssets()
+        {
+            EnsureFolder("Assets/Resources");
+            EnsureFolder("Assets/Resources/Config");
+
+            if (AssetDatabase.LoadAssetAtPath<DailyRewardConfig>(DailyRewardConfigPath) == null)
+            {
+                var rewards = ScriptableObject.CreateInstance<DailyRewardConfig>();
+                AssetDatabase.CreateAsset(rewards, DailyRewardConfigPath);
+            }
+
+            if (AssetDatabase.LoadAssetAtPath<FruitConfig>(FruitConfigPath) == null)
+            {
+                var fruits = ScriptableObject.CreateInstance<FruitConfig>();
+                fruits.entries = new List<FruitConfigEntry>
+                {
+                    new FruitConfigEntry { type = FruitType.Fruit1, spawnWeight = 1, mergeScore = 10 },
+                    new FruitConfigEntry { type = FruitType.Fruit2, spawnWeight = 1, mergeScore = 20 },
+                    new FruitConfigEntry { type = FruitType.Fruit3, spawnWeight = 1, mergeScore = 30 },
+                    new FruitConfigEntry { type = FruitType.Fruit4, spawnWeight = 0, mergeScore = 40 },
+                    new FruitConfigEntry { type = FruitType.Fruit5, spawnWeight = 0, mergeScore = 50 },
+                    new FruitConfigEntry { type = FruitType.Fruit6, spawnWeight = 0, mergeScore = 60 },
+                };
+                AssetDatabase.CreateAsset(fruits, FruitConfigPath);
+            }
+        }
+
+        private static void EnsureRevivePanelPrefab()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(RevivePanelPrefabPath) != null) return;
+
+            GameObject root = CreateStretchPanel("RevivePanel", 0.82f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(760f, 700f),
+                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+
+            Text title = CreateText(box, "TitleText", "再试一次?", 64);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 250f);
+            title.rectTransform.sizeDelta = new Vector2(600f, 90f);
+
+            Text countdown = CreateText(box, "CountdownText", "是否复活？5 秒后结算", 34);
+            countdown.rectTransform.anchoredPosition = new Vector2(0f, 155f);
+            countdown.rectTransform.sizeDelta = new Vector2(660f, 60f);
+
+            Button watchAd = CreateButton(box, "WatchAdButton", "看广告复活", 180f, 28);
+            watchAd.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, 30f);
+
+            Button useCoins = CreateButton(box, "UseCoinsButton", "金币复活 (50)", 180f, 26);
+            useCoins.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -150f);
+
+            Button giveUp = CreateButton(box, "GiveUpButton", "放弃", 140f, 30);
+            giveUp.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -280f);
+
+            var panel = root.AddComponent<RevivePanel>();
+            var so = new SerializedObject(panel);
+            SetObjectRef(so, "watchAdButton", watchAd);
+            SetObjectRef(so, "useCoinsButton", useCoins);
+            SetObjectRef(so, "useCoinsLabel", useCoins.GetComponentInChildren<Text>());
+            SetObjectRef(so, "giveUpButton", giveUp);
+            SetObjectRef(so, "countdownText", countdown);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            SavePrefab(root, RevivePanelPrefabPath);
+        }
+
+        private static void EnsureDailyRewardPanelPrefab()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(DailyRewardPanelPrefabPath) != null) return;
+
+            GameObject root = CreateStretchPanel("DailyRewardPanel", 0.8f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(760f, 620f),
+                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+
+            Text title = CreateText(box, "TitleText", "每日奖励", 64);
+            title.rectTransform.anchoredPosition = new Vector2(0f, 240f);
+            title.rectTransform.sizeDelta = new Vector2(600f, 90f);
+
+            Text day = CreateText(box, "DayText", "第 1 天奖励", 40);
+            day.rectTransform.anchoredPosition = new Vector2(0f, 120f);
+            day.rectTransform.sizeDelta = new Vector2(600f, 60f);
+
+            Text reward = CreateText(box, "RewardText", "+50 金币", 48);
+            reward.rectTransform.anchoredPosition = new Vector2(0f, 30f);
+            reward.rectTransform.sizeDelta = new Vector2(600f, 70f);
+            reward.color = new Color(1f, 0.88f, 0.4f, 1f);
+
+            Button claim = CreateButton(box, "ClaimButton", "领取", 180f, 32);
+            claim.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -110f);
+
+            Button close = CreateButton(box, "CloseButton", "关闭", 140f, 30);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -235f);
+
+            var panel = root.AddComponent<DailyRewardPanel>();
+            var so = new SerializedObject(panel);
+            SetObjectRef(so, "dayText", day);
+            SetObjectRef(so, "rewardText", reward);
+            SetObjectRef(so, "claimButton", claim);
+            SetObjectRef(so, "closeButton", close);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            SavePrefab(root, DailyRewardPanelPrefabPath);
+        }
+
+        private static void EnsureLeaderboardPanelPrefab()
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(LeaderboardPanelPrefabPath) != null) return;
+
+            GameObject root = CreateStretchPanel("LeaderboardPanel", 0.8f, true);
+            RectTransform box = CreateCenteredBox(root.transform, "Container", new Vector2(820f, 1000f),
+                new Color(0.16f, 0.13f, 0.2f, 0.97f));
+
+            Text entries = CreateText(box, "EntriesText", "本地排行榜 Top 10", 30);
+            entries.alignment = TextAnchor.UpperLeft;
+            entries.rectTransform.anchoredPosition = new Vector2(0f, 60f);
+            entries.rectTransform.sizeDelta = new Vector2(740f, 780f);
+
+            Button close = CreateButton(box, "CloseButton", "关闭", 150f, 30);
+            close.GetComponent<RectTransform>().anchoredPosition = new Vector2(0f, -430f);
+
+            var panel = root.AddComponent<LeaderboardPanel>();
+            var so = new SerializedObject(panel);
+            SetObjectRef(so, "entriesText", entries);
+            SetObjectRef(so, "closeButton", close);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            SavePrefab(root, LeaderboardPanelPrefabPath);
+        }
+
         // ==================== 已存在 Prefab 的补丁（保留 GUID 与场景实例连接） ====================
 
         private static void PatchExistingPanelPrefabs()
@@ -620,6 +807,7 @@ namespace WatermelonEditor
             PatchPrefab(HomePanelPrefabPath, PatchHomePanelTexts);
             PatchPrefab(GameHudPanelPrefabPath, PatchGameHudPanelTexts);
             PatchPrefab(GameOverPanelPrefabPath, PatchGameOverPanelTexts);
+            PatchPrefab(SettingsPanelPrefabPath, PatchSettingsPanelButtons);
         }
 
         private static void PatchPrefab(string path, System.Action<GameObject> patch)
@@ -641,6 +829,24 @@ namespace WatermelonEditor
         private static void PatchHomePanelTexts(GameObject root)
         {
             ApplyScoreTextStyle(FindChildComponent<Text>(root.transform, "HighScoreText"));
+            EnsureButton(root.transform, "DailyRewardButton", "每日", 120f, new Vector2(-230f, -470f));
+            EnsureButton(root.transform, "LeaderboardButton", "排行", 120f, new Vector2(0f, -470f));
+            EnsureButton(root.transform, "RateButton", "评分", 120f, new Vector2(230f, -470f));
+        }
+
+        private static void PatchSettingsPanelButtons(GameObject root)
+        {
+            Transform container = root.transform.Find("Container");
+            if (container == null) return;
+
+            Button removeAds = EnsureButton(container, "RemoveAdsButton", "去广告：关", 180f, new Vector2(0f, -195f));
+            SettingsPanel settings = root.GetComponent<SettingsPanel>();
+            if (settings == null) return;
+
+            var so = new SerializedObject(settings);
+            SetObjectRef(so, "removeAdsButton", removeAds);
+            SetObjectRef(so, "removeAdsLabel", removeAds.GetComponentInChildren<Text>());
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void PatchGameHudPanelTexts(GameObject root)
@@ -699,6 +905,14 @@ namespace WatermelonEditor
             runCoins.rectTransform.anchoredPosition = new Vector2(0f, 20f);
             runCoins.rectTransform.sizeDelta = new Vector2(600f, 48f);
             ApplyScoreTextStyle(runCoins);
+
+            // 排行榜名次与结算页入口
+            Text rank = EnsureText(root.transform, "LeaderboardRankText", "上榜! 第 1 名", 36,
+                new Vector2(0f, 178f), new Vector2(600f, 48f));
+            ApplyScoreTextStyle(rank);
+            rank.gameObject.SetActive(false);
+            EnsureButton(root.transform, "ShareButton", "分享", 130f, new Vector2(-120f, -650f));
+            EnsureButton(root.transform, "GameOverLeaderboardButton", "排行", 130f, new Vector2(120f, -650f));
         }
     }
 }

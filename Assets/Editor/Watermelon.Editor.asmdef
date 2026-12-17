@@ -2,6 +2,7 @@
     "name": "Watermelon.Editor",
     "rootNamespace": "",
     "references": [
+        "Watermelon.Data",
         "Watermelon.Runtime",
         "UnityEngine.UI"
     ],

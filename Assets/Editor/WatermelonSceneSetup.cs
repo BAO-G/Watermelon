@@ -18,6 +18,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Watermelon.Services;
 
 namespace WatermelonEditor
 {
@@ -56,13 +57,19 @@ namespace WatermelonEditor
             GameObject gameOverPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.GameOverPanelPrefabPath, "GameOverPanel");
             GameObject settingsPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.SettingsPanelPrefabPath, "SettingsPanel");
             GameObject tutorialPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.TutorialPanelPrefabPath, "TutorialPanel");
+            GameObject revivePanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.RevivePanelPrefabPath, "RevivePanel");
+            GameObject dailyRewardPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.DailyRewardPanelPrefabPath, "DailyRewardPanel");
+            GameObject leaderboardPanel = EnsurePanelInstance(safeAreaRoot, WatermelonPrefabSetup.LeaderboardPanelPrefabPath, "LeaderboardPanel");
 
-            // 固定渲染顺序：主面板 → 设置 → 教程
+            // 固定渲染顺序：主面板 → 设置 → 教程 → 复活/每日/排行
             SetOrder(homePanel, 0);
             SetOrder(gameHudPanel, 1);
             SetOrder(gameOverPanel, 2);
             SetOrder(settingsPanel, 3);
             SetOrder(tutorialPanel, 4);
+            SetOrder(revivePanel, 5);
+            SetOrder(dailyRewardPanel, 6);
+            SetOrder(leaderboardPanel, 7);
 
             // 初始显示状态：只显示开始面板；其余面板、设置、教程默认隐藏，由 UIManager 在运行时切换
             if (homePanel != null) homePanel.SetActive(true);
@@ -70,9 +77,13 @@ namespace WatermelonEditor
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (tutorialPanel != null) tutorialPanel.SetActive(false);
+            if (revivePanel != null) revivePanel.SetActive(false);
+            if (dailyRewardPanel != null) dailyRewardPanel.SetActive(false);
+            if (leaderboardPanel != null) leaderboardPanel.SetActive(false);
 
             // 7) 回填 UIManager / GameManager 引用
-            SetupUiReferences(gameManager, uiManager, homePanel, gameHudPanel, gameOverPanel, settingsPanel, tutorialPanel);
+            SetupUiReferences(gameManager, uiManager, homePanel, gameHudPanel, gameOverPanel, settingsPanel, tutorialPanel,
+                revivePanel, dailyRewardPanel, leaderboardPanel);
 
             // 8) 显式接线：管理器引用、死亡线组件、对象池根节点、粒子/飘分 Prefab
             WireManagers(gameManager, uiManager, canvas);
@@ -206,6 +217,7 @@ namespace WatermelonEditor
             EnsureComponent<EffectsManager>(managersObj);
             EnsureComponent<ScorePopupManager>(managersObj);
             EnsureComponent<VibrationManager>(managersObj);
+            EnsureComponent<MockAdService>(managersObj);
             return managersObj;
         }
 
@@ -303,7 +315,8 @@ namespace WatermelonEditor
         /// <summary>回填 UIManager 与 GameManager 的 UI 引用（面板实例内的文本/按钮）。</summary>
         private static void SetupUiReferences(GameManager gameManager, UIManager uiManager,
             GameObject homePanel, GameObject gameHudPanel, GameObject gameOverPanel,
-            GameObject settingsPanel, GameObject tutorialPanel)
+            GameObject settingsPanel, GameObject tutorialPanel,
+            GameObject revivePanel, GameObject dailyRewardPanel, GameObject leaderboardPanel)
         {
             uiManager.startPanel = homePanel;
             uiManager.gamePanel = gameHudPanel;
@@ -325,6 +338,16 @@ namespace WatermelonEditor
             uiManager.settingsPanel = settingsPanel != null ? settingsPanel.GetComponent<SettingsPanel>() : null;
             uiManager.tutorialPanel = tutorialPanel;
             uiManager.tutorialDismissButton = FindComponent<Button>(tutorialPanel, "DismissButton");
+            uiManager.revivePanel = revivePanel != null ? revivePanel.GetComponent<RevivePanel>() : null;
+            uiManager.dailyRewardPanel = dailyRewardPanel != null ? dailyRewardPanel.GetComponent<DailyRewardPanel>() : null;
+            uiManager.leaderboardPanel = leaderboardPanel != null ? leaderboardPanel.GetComponent<LeaderboardPanel>() : null;
+            uiManager.leaderboardRankText = FindComponent<Text>(gameOverPanel, "LeaderboardRankText");
+
+            uiManager.homeDailyRewardButton = FindComponent<Button>(homePanel, "DailyRewardButton");
+            uiManager.homeLeaderboardButton = FindComponent<Button>(homePanel, "LeaderboardButton");
+            uiManager.homeRateButton = FindComponent<Button>(homePanel, "RateButton");
+            uiManager.gameOverShareButton = FindComponent<Button>(gameOverPanel, "ShareButton");
+            uiManager.gameOverLeaderboardButton = FindComponent<Button>(gameOverPanel, "GameOverLeaderboardButton");
 
             gameManager.startButton = FindComponent<Button>(homePanel, "StartButton");
             gameManager.restartButton = FindComponent<Button>(gameOverPanel, "RestartButton");
@@ -345,6 +368,12 @@ namespace WatermelonEditor
                 uiManager.hudSettingsButton == null || uiManager.tutorialDismissButton == null)
             {
                 Debug.LogError("[WatermelonSceneSetup] 设置/教程按钮引用未找到，请检查面板 Prefab 内的子物体命名");
+            }
+            if (uiManager.revivePanel == null || uiManager.dailyRewardPanel == null || uiManager.leaderboardPanel == null ||
+                uiManager.homeDailyRewardButton == null || uiManager.homeLeaderboardButton == null ||
+                uiManager.gameOverShareButton == null || uiManager.gameOverLeaderboardButton == null)
+            {
+                Debug.LogError("[WatermelonSceneSetup] P1 新面板/入口按钮引用未找到，请执行 Watermelon/Setup Assets 后重试");
             }
             if (gameManager.startButton == null || gameManager.restartButton == null)
             {
@@ -409,6 +438,7 @@ namespace WatermelonEditor
             SetObjectReference(gmSo, "vibrationManager", vibrationManager);
             SetObjectReference(gmSo, "deathLine", deathLine);
             SetObjectReference(gmSo, "fruitPoolRoot", fruitPoolRoot);
+            SetObjectReference(gmSo, "adService", gameManager.GetComponent<MockAdService>());
             gmSo.ApplyModifiedProperties();
 
             // —— EffectsManager：主相机、粒子 Prefab、粒子池根 ——
